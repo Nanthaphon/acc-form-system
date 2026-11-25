@@ -31,7 +31,10 @@ export interface DocumentSummary {
 export function discountLines(header: ExpenseHeader, bases: TaxBases, tax: TaxResult): SummaryLine[] {
   const d = header.discount
   if (!d || !(tax.discountAmount > 0)) return []
-  if (d.scope === 'rows') return discLines(bases).map(l => ({ label: `ส่วนลด ${l.rate}% (ฐาน ${money(l.base)} · ${l.count} รายการ)`, amount: l.amount, minus: true }))
+  if (d.scope === 'rows') return [
+    ...discLines(bases).map(l => ({ label: `ส่วนลด ${l.rate}% (ฐาน ${money(l.base)} · ${l.count} รายการ)`, amount: l.amount, minus: true })),
+    ...(bases.discFixed ? [{ label: `ส่วนลด (เป็นจำนวนเงิน · ${bases.discFixed.count} รายการ)`, amount: bases.discFixed.amount, minus: true }] : []),
+  ]
   return [{ label: d.type === 'percent' ? `ส่วนลด ${d.value}%` : 'ส่วนลด', amount: tax.discountAmount, minus: true }]
 }
 

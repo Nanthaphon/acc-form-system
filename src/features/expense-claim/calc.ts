@@ -126,14 +126,29 @@ export const WHT_PRESETS = [1, 2, 3, 5]
 export const ROW_RET_RATE_KEY = 'tax:retRate'
 export const RET_PRESETS = [5, 10]
 
-// ส่วนลด picked line by line: each line its own percentage.
+// ส่วนลด picked line by line: each line its own percentage — or so many baht.
 export const ROW_DISC_RATE_KEY = 'tax:discRate'
+export const ROW_DISC_AMT_KEY = 'tax:discAmt'
 export const DISC_PRESETS = [5, 10, 15, 20]
 
 /** The discount a line takes, in %; 0 for a line with none. */
 export function rowDiscRate(row: ExpenseRow): number {
   const own = Number(row[ROW_DISC_RATE_KEY])
   return Number.isFinite(own) && own > 0 ? Math.min(own, 100) : 0
+}
+
+/** The baht a line takes off; 0 for a line with none (or with a percentage). */
+export function rowDiscAmount(row: ExpenseRow): number {
+  if (rowDiscRate(row) > 0) return 0
+  const own = Number(row[ROW_DISC_AMT_KEY])
+  return Number.isFinite(own) && own > 0 ? own : 0
+}
+
+/** What a line's own discount takes off its amount — never more than the line. */
+export function lineDiscount(base: number, row: ExpenseRow): number {
+  const rate = rowDiscRate(row)
+  if (rate > 0) return round2(base * rate / 100)
+  return round2(Math.min(rowDiscAmount(row), Math.max(base, 0)))
 }
 
 /** The rate ค่าประกันงาน is held back at on a line; 0 for a line not held back. */
@@ -268,6 +283,8 @@ export interface TaxBases {
   discount?: number
   /** Only when the discount is picked line by line: the lines by rate. */
   discGroups?: WhtGroup[]
+  /** …and the lines given so many baht instead, together. */
+  discFixed?: { count: number; amount: number }
 }
 
 /** What a document discount comes to on `subtotal` — a percentage of it, or
@@ -290,7 +307,7 @@ export function taxBases(
 ): TaxBases {
   const raw = (r: ExpenseRow) => lineTaxBase(columns, r)
   const discByLine = discount?.scope === 'rows'
-  const lineTotal = (r: ExpenseRow) => discByLine ? raw(r) * (1 - rowDiscRate(r) / 100) : raw(r)
+  const lineTotal = (r: ExpenseRow) => discByLine ? raw(r) - lineDiscount(raw(r), r) : raw(r)
   const ticked = (key: string) => round2(rows.filter(r => isRowTicked(r, key)).reduce((s, r) => s + lineTotal(r), 0))
 
   const byRate = (rateOf: (r: ExpenseRow) => number | null, baseOf = lineTotal): WhtGroup[] => {
@@ -308,8 +325,14 @@ export function taxBases(
 
   // The discount, and how much of each base is left once it is off.
   const discGroups = discByLine ? byRate(rowDiscRate, raw) : undefined
+  const fixedLines = discByLine ? rows.filter(r => rowDiscAmount(r) > 0) : []
+  const discFixed = fixedLines.length
+    ? { count: fixedLines.length, amount: round2(fixedLines.reduce((t, r) => t + lineDiscount(raw(r), r), 0)) }
+    : undefined
   const discountOn = (s: number) => {
-    const off = discGroups ? round2(rateLines(discGroups).reduce((t, l) => t + l.amount, 0)) : documentDiscount(s, discount)
+    const off = discGroups
+      ? round2(rateLines(discGroups).reduce((t, l) => t + l.amount, 0) + (discFixed?.amount ?? 0))
+      : documentDiscount(s, discount)
     return { off, factor: !discGroups && s > 0 ? (s - off) / s : 1 }
   }
   // A document discount scales every base; a line's own is already in lineTotal.
@@ -321,7 +344,7 @@ export function taxBases(
     return {
       ...b, vat: f(b.vat), wht: f(b.wht), ...(b.ret !== undefined ? { ret: f(b.ret) } : {}),
       ...(b.whtGroups ? { whtGroups: g(b.whtGroups) } : {}), ...(b.retGroups ? { retGroups: g(b.retGroups) } : {}),
-      discount: off, ...(discGroups ? { discGroups } : {}),
+      discount: off, ...(discGroups ? { discGroups } : {}), ...(discFixed ? { discFixed } : {}),
     }
   }
 

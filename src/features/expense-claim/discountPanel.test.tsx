@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { optionLabels, pickOption } from '../../components/SelectMenu.testing'
 import ExpenseClaimForm from './ExpenseClaimForm'
 import ExpenseClaimPreview from './ExpenseClaimPreview'
-import { ROW_DISC_RATE_KEY } from './calc'
+import { ROW_DISC_AMT_KEY, ROW_DISC_RATE_KEY } from './calc'
 import type { ExpenseHeader, ExpenseRow, FormColumn, FormSettings } from '../../types/schema'
 import { EXPENSE_CLAIM_DEFAULTS } from '../../types/schema'
 
@@ -56,9 +56,28 @@ describe('ส่วนลด on the fill-in form', () => {
   it('picked line by line: each line chooses its own rate in the table', () => {
     const { onItemsChange } = show({ ...base, discount: { type: 'percent', value: 0, scope: 'rows' } })
     const pick = screen.getByRole('combobox', { name: 'ส่วนลด รายการที่ 1' })
-    expect(optionLabels(pick)).toEqual(['ไม่ลด', '5%', '10%', '15%', '20%', 'อื่นๆ'])
+    expect(optionLabels(pick)).toEqual(['ไม่ลด', '5%', '10%', '15%', '20%', 'อื่นๆ (%)', 'จำนวนเงิน (บาท)'])
     pickOption(pick, '10')
     expect(onItemsChange.mock.calls.at(-1)![0][0][ROW_DISC_RATE_KEY]).toBe(10)
+  })
+})
+
+describe('ส่วนลดรายบรรทัดเป็นจำนวนเงิน', () => {
+  const byLine = { ...base, discount: { type: 'percent' as const, value: 0, scope: 'rows' as const } }
+  it('a line can take so many baht off instead of a percentage', () => {
+    const { onItemsChange } = show(byLine)
+    pickOption(screen.getByRole('combobox', { name: 'ส่วนลด รายการที่ 1' }), 'amount')
+    expect(onItemsChange.mock.calls.at(-1)![0][0]).toMatchObject({ [ROW_DISC_RATE_KEY]: '', [ROW_DISC_AMT_KEY]: '' })
+  })
+
+  it('reads a line given baht as จำนวนเงิน, with its amount in the box', () => {
+    const { onItemsChange } = show(byLine, [{ detail: 'a', amount: 6000, [ROW_DISC_AMT_KEY]: 500 }, { detail: 'b', amount: 4000 }])
+    expect(screen.getByRole('combobox', { name: 'ส่วนลด รายการที่ 1' })).toHaveAttribute('data-value', 'amount')
+    const box = screen.getByRole('spinbutton', { name: 'ส่วนลด รายการที่ 1 (บาท)' })
+    expect(box).toHaveValue(500)
+    fireEvent.change(box, { target: { value: '750' } })
+    expect(onItemsChange.mock.calls.at(-1)![0][0][ROW_DISC_AMT_KEY]).toBe(750)
+    expect(within(discRow()).getByText('−500.00')).toBeInTheDocument()
   })
 })
 

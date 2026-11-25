@@ -171,7 +171,14 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
         on={!!disc}
         onToggle={on => onHeaderChange({ ...header, discount: on ? { type: 'percent', value: 0 } : undefined })}
         amount={<span className="text-brick-600">−{fmt(tax.discountAmount)}</span>}
-        below={disc?.scope === 'rows' && byRateHint('ส่วนลด', 'ส่วนลด', discLines(bases))}
+        below={disc?.scope === 'rows' && (bases.discFixed
+          ? (
+            <div className="space-y-0.5 text-stone-600">
+              {discLines(bases).map(l => <div key={l.rate}>ส่วนลด {l.rate}% (จาก {fmt(l.base)} · {l.count} รายการ)</div>)}
+              <div>ส่วนลดเป็นจำนวนเงิน ({bases.discFixed.count} รายการ)</div>
+            </div>
+          )
+          : byRateHint('ส่วนลด', 'ส่วนลด', discLines(bases)))}
       >
         {disc?.scope === 'rows' ? (
           <span className="text-xs text-stone-500">อัตราเลือกในตาราง</span>

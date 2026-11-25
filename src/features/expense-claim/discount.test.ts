@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discLines, documentDiscount, rowDiscRate, taxBases, taxSummary, ROW_DISC_RATE_KEY, ROW_VAT_KEY, ROW_WHT_RATE_KEY } from './calc'
+import { discLines, documentDiscount, lineDiscount, rowDiscRate, taxBases, taxSummary, ROW_DISC_AMT_KEY, ROW_DISC_RATE_KEY, ROW_VAT_KEY, ROW_WHT_RATE_KEY } from './calc'
 import type { DocDiscount, ExpenseRow, FormColumn } from '../../types/schema'
 
 const cols: FormColumn[] = [
@@ -55,6 +55,19 @@ describe('ส่วนลด — off before any tax', () => {
     const b = taxBases(cols, rows, { wht: 'rows' }, { type: 'percent', value: 0, scope: 'rows' })
     expect(b.wht).toBe(5400)
     expect(taxSummary(10000, false, 3, 0, b).whtAmount).toBe(162)
+  })
+
+  it('a line can take so many baht off instead — never more than the line', () => {
+    const rows = [row(6000, { [ROW_DISC_AMT_KEY]: 500 }), row(4000, { [ROW_DISC_RATE_KEY]: 10 }), row(300, { [ROW_DISC_AMT_KEY]: 1000 })]
+    const b = taxBases(cols, rows, {}, { type: 'percent', value: 0, scope: 'rows' })
+    expect(b.discFixed).toEqual({ count: 2, amount: 800 })   // 500 + the whole 300
+    expect(b.discount).toBe(1200)                            // + 400 (10% of 4,000)
+    expect(b.vat).toBe(9100)                                 // 10,300 − 1,200
+    expect(lineDiscount(300, rows[2])).toBe(300)
+  })
+
+  it('a percentage wins over an amount left on the same line', () => {
+    expect(lineDiscount(1000, row(1000, { [ROW_DISC_RATE_KEY]: 10, [ROW_DISC_AMT_KEY]: 999 }))).toBe(100)
   })
 
   it('reads a line rate safely', () => {

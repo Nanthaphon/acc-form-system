@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ALargeSmall, Link2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { ExpenseHeader, ExpenseRow, FormColumn, HeaderField } from '../../types/schema'
 import { emptyRow, EXPENSE_CLAIM_DEFAULT_COLUMNS, isTextCol, sectionTitles, SEQ_COLUMN_WIDTH } from '../../types/schema'
-import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, DISC_PRESETS, rowDiscRate, TICK, UNTICK } from './calc'
+import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, ROW_DISC_AMT_KEY, DISC_PRESETS, rowDiscRate, rowDiscAmount, lineDiscount, TICK, UNTICK } from './calc'
 import { formatMoney } from '../../shared/money'
 import DateInput from '../../components/DateInput'
 import { AUTO_FIELDS, autoValue, parseTemplate, templateFields } from '../../shared/bodyTemplate'
@@ -252,7 +252,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   const [otherRateRows, setOtherRateRows] = useState<Set<string>>(new Set())
   const setRowRate = (kind: RateKind, i: number, rate: number) => {
     const set: ExpenseRow = kind === 'wht' ? { [ROW_WHT_RATE_KEY]: rate, [ROW_WHT_KEY]: UNTICK }
-      : kind === 'disc' ? { [ROW_DISC_RATE_KEY]: rate } : { [ROW_RET_RATE_KEY]: rate }
+      : kind === 'disc' ? { [ROW_DISC_RATE_KEY]: rate, [ROW_DISC_AMT_KEY]: '' } : { [ROW_RET_RATE_KEY]: rate }
     // One line given its own rate while the document withholds every line at
     // one: from now on each line carries a rate, the others keeping the one they had.
     if (kind === 'wht' && !inTable && !whtEachLine) {
@@ -272,7 +272,11 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
     return round2(base * rate / 100)
   }
   const rateChoice = (kind: RateKind, i: number, rate: number): string =>
-    otherRateRows.has(`${kind}:${i}`) || (rate > 0 && !ratePresets(kind).includes(rate)) ? 'other' : String(rate)
+    kind === 'disc' && (otherRateRows.has(`discAmt:${i}`) || rowDiscAmount(items[i] ?? {}) > 0) ? 'amount'
+    : otherRateRows.has(`${kind}:${i}`) || (rate > 0 && !ratePresets(kind).includes(rate)) ? 'other' : String(rate)
+  // A line's discount in baht: the percentage goes, the amount stays.
+  const setRowDiscAmount = (i: number, amount: number) =>
+    onItemsChange(items.map((r, x) => x === i ? { ...r, [ROW_DISC_RATE_KEY]: '', [ROW_DISC_AMT_KEY]: amount || '' } : r))
 
   const categoryOptions = categories ?? CATEGORIES
 
@@ -484,22 +488,47 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                                 options={[
                                   { value: '0', label: kind === 'disc' ? 'ไม่ลด' : 'ไม่หัก' },
                                   ...ratePresets(kind).map(r => ({ value: String(r), label: `${r}%` })),
-                                  { value: 'other', label: 'อื่นๆ' },
+                                  { value: 'other', label: kind === 'disc' ? 'อื่นๆ (%)' : 'อื่นๆ' },
+                                  ...(kind === 'disc' ? [{ value: 'amount', label: 'จำนวนเงิน (บาท)' }] : []),
                                 ]}
                                 onChange={v => {
                                   setOtherRateRows(prev => {
                                     const next = new Set(prev)
                                     if (v === 'other') next.add(`${kind}:${i}`)
                                     else next.delete(`${kind}:${i}`)
+                                    if (v === 'amount') next.add(`discAmt:${i}`)
+                                    else next.delete(`discAmt:${i}`)
                                     return next
                                   })
-                                  if (v !== 'other') setRowRate(kind, i, Number(v))
+                                  if (v === 'amount') setRowDiscAmount(i, 0)
+                                  else if (v !== 'other') setRowRate(kind, i, Number(v))
                                 }}
                               />
-                              {rateAmount(kind, i, rate) > 0 && (
+                              {choice === 'amount' ? (
+                                <span className="flex items-center gap-0.5 text-xs text-stone-500">
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    step="0.01"
+                                    autoFocus={!rowDiscAmount(row)}
+                                    aria-label={`ส่วนลด รายการที่ ${i + 1} (บาท)`}
+                                    className="w-16 rounded-md border border-stone-200 bg-white px-1 py-0.5 text-right text-xs focus:border-clay-500 focus:outline-none focus:ring-2 focus:ring-clay-100"
+                                    value={rowDiscAmount(row) || ''}
+                                    onChange={e => {
+                                      const n = Number(e.target.value)
+                                      setRowDiscAmount(i, Number.isFinite(n) && n > 0 ? n : 0)
+                                    }}
+                                  />
+                                  บาท
+                                </span>
+                              ) : rateAmount(kind, i, rate) > 0 && (
                                 <span data-rate-amount className="text-xs font-medium tabular-nums text-brick-600">
                                   {formatMoney(rateAmount(kind, i, rate))}
                                 </span>
+                              )}
+                              {kind === 'disc' && choice === 'amount' && rowDiscAmount(row) > 0 && lineDiscount(lineTaxBase(cols, row), row) < rowDiscAmount(row) && (
+                                <span className="text-[11px] text-ochre-700">เกินยอดรายการ — ลดได้ {formatMoney(lineDiscount(lineTaxBase(cols, row), row))}</span>
                               )}
                               {choice === 'other' && (
                                 <span className="flex items-center gap-0.5 text-xs text-stone-500">
