@@ -1,121 +1,111 @@
 import { useEffect } from 'react'
-import { Bug, Info, Megaphone, Sparkles, TrendingUp } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Info, Megaphone } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
 import { PageHeader, ui } from '../components/ui'
 import { formatIsoDate } from '../shared/date'
 import {
   ANNOUNCEMENTS, KIND_HEADING, KIND_ORDER, latestAnnouncementDate,
-  lastSeenAnnouncement, markAnnouncementsSeen,
+  lastSeenAnnouncement, markAnnouncementsSeen, splitItem,
 } from '../shared/announcements'
-import type { ChangeKind } from '../shared/announcements'
+import type { Announcement } from '../shared/announcements'
 
-const KIND_ICON: Record<ChangeKind, ReactNode> = {
-  new: <Sparkles size={15} className="text-clay-600" />,
-  better: <TrendingUp size={15} className="text-ochre-600" />,
-  fix: <Bug size={15} className="text-brick-600" />,
-}
-const KIND_DOT: Record<ChangeKind, string> = {
-  new: 'bg-clay-500',
-  better: 'bg-ochre-500',
-  fix: 'bg-brick-500',
-}
-
-// What has changed in the system, release by release, newest first — like an
-// app's update notes. Each release lists its changes under เพิ่มใหม่ /
-// ปรับปรุง / แก้ไขข้อผิดพลาด. Reading the page is what marks it read, so the
-// dot on the menu goes out by itself.
+// What has changed in the system — one release at a time, picked from the list
+// beside it (newest first, the newest open). Reading the page is what marks it
+// read, so the dot on the menu goes out by itself.
 export default function AnnouncementsPage() {
-  // Read before the page marks itself read, so the newest entry can still be
-  // shown as the one that was waiting.
+  // Read before the page marks itself read, so the newest can still be shown as new.
   const seen = lastSeenAnnouncement()
   const latest = latestAnnouncementDate()
   useEffect(() => { markAnnouncementsSeen() }, [])
 
+  const { hash } = useLocation()
+  const index = Math.max(0, ANNOUNCEMENTS.findIndex(a => `#v${a.version}` === decodeURIComponent(hash)))
+  const a: Announcement | undefined = ANNOUNCEMENTS[index]
+  const newer = ANNOUNCEMENTS[index - 1]
+  const older = ANNOUNCEMENTS[index + 1]
+
   return (
     <div>
-      <PageHeader
-        icon={<Megaphone size={20} />}
-        title="ประกาศ"
-        subtitle="อัปเดตของระบบในแต่ละเวอร์ชัน"
-      />
+      <PageHeader icon={<Megaphone size={20} />} title="ประกาศ" />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-        {/* Every release at a glance; a click jumps to it. */}
-        <nav aria-label="เวอร์ชัน" className={`${ui.card} hidden !p-3 lg:sticky lg:top-6 lg:block`}>
-          <p className="px-2 pb-2 text-xs font-medium text-stone-500">เวอร์ชันทั้งหมด</p>
-          <ol className="space-y-0.5">
-            {ANNOUNCEMENTS.map(a => (
-              <li key={a.version}>
-                <a href={`#v${a.version}`} className="flex items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-700 hover:bg-stone-50">
-                  <span className="font-semibold tabular-nums text-stone-900">v{a.version}</span>
-                  <span className="text-xs tabular-nums text-stone-500">{formatIsoDate(a.date)}</span>
-                </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
+      {!a ? (
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center text-sm text-stone-500">ยังไม่มีประกาศ</div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <nav aria-label="เวอร์ชัน" className={`${ui.card} !p-2 lg:sticky lg:top-6`}>
+            <ol className="scroll-slim flex gap-1 overflow-x-auto lg:block lg:max-h-[calc(100vh-10rem)] lg:space-y-0.5 lg:overflow-y-auto">
+              {ANNOUNCEMENTS.map((x, i) => {
+                const on = i === index
+                return (
+                  <li key={x.version} className="shrink-0">
+                    <Link
+                      to={`#v${x.version}`}
+                      aria-current={on ? 'page' : undefined}
+                      className={`flex items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${on ? 'bg-stone-100 font-semibold text-stone-900' : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}`}
+                    >
+                      <span className="tabular-nums">v{x.version}</span>
+                      <span className="hidden text-xs font-normal tabular-nums text-stone-400 lg:inline">{formatIsoDate(x.date)}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
 
-        <div className="space-y-5">
-          {ANNOUNCEMENTS.map(a => {
-            const counts = KIND_ORDER.map(k => [k, a.items.filter(i => i.kind === k).length] as const).filter(([, n]) => n > 0)
-            return (
-              <section key={a.version} id={`v${a.version}`} className={`${ui.card} scroll-mt-6`}>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="rounded-lg bg-clay-600 px-2.5 py-1 text-sm font-semibold tabular-nums text-white">v{a.version}</span>
-                  <h2 className="text-base font-semibold text-stone-900">{a.title}</h2>
-                  {a.date === latest && seen < latest && (
-                    <span className="rounded-full bg-ochre-50 px-2 py-0.5 text-[11px] font-medium text-ochre-700 ring-1 ring-ochre-200">ใหม่</span>
-                  )}
-                  <span className="ml-auto text-sm tabular-nums text-stone-500">{formatIsoDate(a.date)}</span>
-                </div>
-                <p className="mt-1.5 text-xs text-stone-500">
-                  {counts.map(([k, n]) => `${KIND_HEADING[k]} ${n}`).join(' · ')}
-                </p>
-
-                {a.note && (
-                  <p className="mt-4 flex items-start gap-2 rounded-lg bg-ochre-50 px-3 py-2.5 text-xs leading-relaxed text-ochre-700">
-                    <Info size={14} className="mt-0.5 shrink-0" />
-                    {a.note}
-                  </p>
+          <section className={`${ui.card} !p-0`} aria-labelledby="release-title">
+            <header className="border-b border-stone-100 px-6 py-5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-500">
+                <span className="font-medium tabular-nums">v{a.version}</span>
+                <span>{formatIsoDate(a.date)}</span>
+                {a.date === latest && seen < latest && (
+                  <span className="rounded-md bg-clay-600 px-1.5 py-0.5 text-[11px] font-medium text-white">ใหม่</span>
                 )}
+              </div>
+              <h2 id="release-title" className="mt-1 text-lg font-semibold text-stone-900">{a.title}</h2>
+              {a.note && (
+                <p className="mt-3 flex items-start gap-2 rounded-lg bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
+                  <Info size={15} className="mt-0.5 shrink-0 text-stone-400" />{a.note}
+                </p>
+              )}
+            </header>
 
-                <div className="mt-4 grid gap-5 border-t border-stone-100 pt-4">
-                  {KIND_ORDER.map(kind => {
-                    const items = a.items.filter(i => i.kind === kind)
-                    if (!items.length) return null
-                    return (
-                      <div key={kind}>
-                        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-stone-800">
-                          {KIND_ICON[kind]} {KIND_HEADING[kind]}
-                        </h3>
-                        <ul className="space-y-1.5">
-                          {items.map((item, i) => (
-                            <li key={i} className="flex items-start gap-2.5 text-sm leading-relaxed text-stone-700">
-                              <span className={`mt-[0.6rem] h-1.5 w-1.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden />
-                              <span className="min-w-0 flex-1">
-                                {item.text}
-                                {item.admin && (
-                                  <span className="ml-2 whitespace-nowrap rounded-md bg-stone-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-stone-600">ผู้ดูแลระบบ</span>
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
-            )
-          })}
-
-          {ANNOUNCEMENTS.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center text-sm text-stone-500">
-              ยังไม่มีประกาศ
+            <div className="divide-y divide-stone-100">
+              {KIND_ORDER.map(kind => {
+                const items = a.items.filter(i => i.kind === kind)
+                if (!items.length) return null
+                return (
+                  <div key={kind} className="px-6 py-5">
+                    <h3 className="mb-3 text-xs font-semibold text-stone-500">{KIND_HEADING[kind]}</h3>
+                    <ul className="space-y-3">
+                      {items.map((item, i) => {
+                        const { head, rest } = splitItem(item.text)
+                        return (
+                          <li key={i} className="text-sm">
+                            <div className="flex flex-wrap items-center gap-x-2 font-medium text-stone-900">
+                              {head}
+                              {item.admin && <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] font-normal text-stone-500">ผู้ดูแลระบบ</span>}
+                            </div>
+                            {rest && <p className="mt-0.5 text-stone-500">{rest}</p>}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )
+              })}
             </div>
-          )}
+
+            {(newer || older) && (
+              <footer className="flex items-center justify-between gap-3 border-t border-stone-100 px-6 py-3 text-sm">
+                {older
+                  ? <Link to={`#v${older.version}`} className="inline-flex items-center gap-1 text-stone-500 hover:text-stone-900"><ChevronLeft size={16} /> v{older.version}</Link>
+                  : <span />}
+                {newer && <Link to={`#v${newer.version}`} className="inline-flex items-center gap-1 text-stone-500 hover:text-stone-900">v{newer.version} <ChevronRight size={16} /></Link>}
+              </footer>
+            )}
+          </section>
         </div>
-      </div>
+      )}
     </div>
   )
 }

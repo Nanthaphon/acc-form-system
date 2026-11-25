@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import AnnouncementsPage from './AnnouncementsPage'
 import {
-  ANNOUNCEMENTS, KIND_HEADING, hasUnreadAnnouncement, latestAnnouncementDate, markAnnouncementsSeen,
+  ANNOUNCEMENTS, KIND_HEADING, hasUnreadAnnouncement, splitItem, latestAnnouncementDate, markAnnouncementsSeen,
 } from '../shared/announcements'
 
 const show = () => render(<MemoryRouter><AnnouncementsPage /></MemoryRouter>)
@@ -11,42 +11,45 @@ const show = () => render(<MemoryRouter><AnnouncementsPage /></MemoryRouter>)
 beforeEach(() => { try { localStorage.clear() } catch { /* blocked */ } })
 
 describe('the announcements page', () => {
-  it('lists what changed, newest first', () => {
+  it('opens the newest release, one at a time', () => {
     show()
     const headings = screen.getAllByRole('heading', { level: 2 })
-    expect(headings).toHaveLength(ANNOUNCEMENTS.length)
+    expect(headings).toHaveLength(1)
     expect(headings[0]).toHaveTextContent(ANNOUNCEMENTS[0].title)
   })
 
-  it('lists each release\'s changes under เพิ่มใหม่ / ปรับปรุง / แก้ไขข้อผิดพลาด', () => {
+  it('lists each change under เพิ่มใหม่ / ปรับปรุง / แก้ไขข้อผิดพลาด — its heading first, the rest beneath', () => {
     show()
-    const first = screen.getAllByRole('heading', { level: 2 })[0].closest('section') as HTMLElement
+    const release = screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement
     for (const item of ANNOUNCEMENTS[0].items) {
-      const heading = within(first).getByRole('heading', { level: 3, name: KIND_HEADING[item.kind] })
-      expect(heading.parentElement).toHaveTextContent(item.text)
+      const heading = within(release).getByRole('heading', { level: 3, name: KIND_HEADING[item.kind] })
+      const { head, rest } = splitItem(item.text)
+      expect(heading.parentElement).toHaveTextContent(head)
+      if (rest) expect(heading.parentElement).toHaveTextContent(rest)
     }
   })
 
-  it('names each release by its version and prints its date the way the rest of the system does', () => {
+  it('names the release by its version and prints its date the way the rest of the system does', () => {
     show()
-    const first = screen.getAllByRole('heading', { level: 2 })[0].closest('section') as HTMLElement
+    const release = screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement
     const [y, m, d] = ANNOUNCEMENTS[0].date.split('-')
-    expect(first).toHaveTextContent(`v${ANNOUNCEMENTS[0].version}`)
-    expect(within(first).getByText(`${d}/${m}/${y}`)).toBeInTheDocument()
+    expect(release).toHaveTextContent(`v${ANNOUNCEMENTS[0].version}`)
+    expect(within(release).getByText(`${d}/${m}/${y}`)).toBeInTheDocument()
   })
 
-  it('lists every version beside the notes, each one a link to its release', () => {
+  it('lists every version beside it; picking one opens that release', () => {
     show()
     const nav = screen.getByRole('navigation', { name: 'เวอร์ชัน' })
     const links = within(nav).getAllByRole('link')
     expect(links).toHaveLength(ANNOUNCEMENTS.length)
-    expect(links[0]).toHaveAttribute('href', `#v${ANNOUNCEMENTS[0].version}`)
+    expect(links[0]).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(links[1])
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(ANNOUNCEMENTS[1].title)
   })
 
   it('marks what only admins see', () => {
     show()
-    const adminItems = ANNOUNCEMENTS.flatMap(a => a.items).filter(i => i.admin)
-    expect(screen.getAllByText('ผู้ดูแลระบบ')).toHaveLength(adminItems.length)
+    expect(screen.queryAllByText('ผู้ดูแลระบบ')).toHaveLength(ANNOUNCEMENTS[0].items.filter(i => i.admin).length)
   })
 
   it('marks the newest as ใหม่ until it has been read', () => {
