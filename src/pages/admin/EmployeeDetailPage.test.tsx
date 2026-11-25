@@ -26,7 +26,8 @@ describe('EmployeeDetailPage — one card for the person', () => {
         <Routes><Route path="/admin/employees/:uid" element={<EmployeeDetailPage />} /></Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: 'อ้อมฤทัย โรจนภาสกร', level: 2 })).toBeInTheDocument()
+    // The name is the page's own title — not said a second time in the card.
+    expect(await screen.findByRole('heading', { name: /อ้อมฤทัย โรจนภาสกร/, level: 1 })).toBeInTheDocument()
     expect(screen.getByText('(Jib)')).toBeInTheDocument()
     expect(screen.getByText('Globe Syndicate')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /เข้าสู่ระบบ/ })).toBeInTheDocument()

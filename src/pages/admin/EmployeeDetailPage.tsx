@@ -2,9 +2,10 @@ import { uiAlert, uiConfirm } from '../../components/dialog/dialogService'
 import EmptyRow from '../../components/EmptyRow'
 import { PageSkeleton } from '../../components/TableSkeleton'
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useGoBack } from '../../shared/useGoBack'
-import { AtSign, FileText, KeyRound, Pencil, Printer, Signature, Trash2, UserRound } from 'lucide-react'
+import { AtSign, FileText, KeyRound, Pencil, Printer, Trash2, UserRound } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { getProfileByUid } from '../../data/users'
 import { listMySubmissions, submissionAmount, deleteSubmission, isSigned } from '../../data/submissions'
@@ -18,7 +19,6 @@ import { formatDate } from '../../shared/date'
 import type { Filters } from '../../shared/submissionFilter'
 import { emptyFilters, applyFilters } from '../../shared/submissionFilter'
 import { canManageLogin, isSuperAdmin, passwordState, PASSWORD_STATE, roleLabel, roleTone } from '../../shared/roles'
-import { AVATAR_TONE, initialsOf } from '../../shared/initials'
 import { chainRows, chainLength } from '../../shared/revisionChain'
 import { usePagination } from '../../shared/usePagination'
 import SubmissionFilterBar from '../../components/SubmissionFilterBar'
@@ -30,7 +30,7 @@ import CopyButton from '../../components/CopyButton'
 import SignatureField from '../../components/SignatureField'
 import SetPasswordModal from '../../components/SetPasswordModal'
 import ChangeUsernameModal from '../../components/ChangeUsernameModal'
-import { Badge, PageHeader, SectionTitle, ui } from '../../components/ui'
+import { Badge, PageHeader, ui } from '../../components/ui'
 import DocNumberCell from '../../components/DocNumberCell'
 import { formatMoney } from '../../shared/money'
 import { useLiveSubmissions } from '../../shared/liveSubmissions'
@@ -42,6 +42,28 @@ const HEADERS = [
   { label: 'สถานะ', cls: '' },
   { label: '', cls: '' },
 ]
+
+// A row of the page: its subject on the left, label-over-value items two by two
+// on the right (as on แก้ไขข้อมูลพนักงาน), any buttons under them.
+function DetailRow({ title, children, actions, single }: { title: string; children: ReactNode; actions?: ReactNode; single?: boolean }) {
+  return (
+    <div className="grid gap-4 px-6 py-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
+      <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
+      <div className="min-w-0">
+        <dl className={single ? '' : 'grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3'}>{children}</dl>
+        {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
+      </div>
+    </div>
+  )
+}
+function Item({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 text-sm">
+      <dt className="mb-1 text-xs text-stone-500">{label}</dt>
+      <dd className="break-words">{children}</dd>
+    </div>
+  )
+}
 
 export default function EmployeeDetailPage() {
   const { uid } = useParams()
@@ -121,7 +143,8 @@ export default function EmployeeDetailPage() {
     <div>
       <PageHeader
         icon={<UserRound size={20} />}
-        title={name || 'ข้อมูลพนักงาน'}
+        title={<>{name || 'ข้อมูลพนักงาน'}{profile.nickname && <span className="ml-2 text-base font-normal text-stone-500">({profile.nickname})</span>}</>}
+        subtitle={profile.position || undefined}
         onBack={() => goBack('/admin/employees')}
         actions={canEdit && (
           <Link to={`/admin/employees/${profile.uid}/edit`} className={ui.btnPrimary}>
@@ -130,82 +153,56 @@ export default function EmployeeDetailPage() {
         )}
       />
 
-      {/* One card, read top to bottom: who the person is, then three equal
-          columns — their details, how they sign in, their signature — each a
-          plain list of label and value, so nothing floats in a half-empty grid. */}
-      <section className={`${ui.card} mb-8 !p-0`}>
-        <div className="flex flex-wrap items-center gap-4 border-b border-stone-100 px-6 py-5">
-          <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-semibold ${AVATAR_TONE}`}>
-            {initialsOf(profile.firstName, profile.lastName) || '?'}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h2 className="text-lg font-semibold text-stone-900">{name || '—'}</h2>
-              {profile.nickname && <span className="text-sm text-stone-500">({profile.nickname})</span>}
-            </div>
-            <p className="text-sm text-stone-500">{profile.position || '—'}</p>
-          </div>
-          <div className="ml-auto flex flex-wrap gap-1.5">
-            <Badge tone={roleTone(profile)}>{roleLabel(profile)}</Badge>
-            {profile.centralStatus === 'resigned' && <Badge tone="amber">ลาออกแล้ว</Badge>}
-          </div>
-        </div>
+      {/* The same rows as แก้ไขข้อมูลพนักงาน — what it is on the left, the
+          values on the right — so the two pages read alike. */}
+      <section className={`${ui.card} mb-8 divide-y divide-stone-100 !p-0`}>
+        <DetailRow title="ข้อมูลพนักงาน">
+          {details.map(d => (
+            <Item key={d.label} label={d.label}>
+              <span className={d.value ? 'text-stone-900' : 'text-stone-400'}>{d.value || '—'}</span>
+            </Item>
+          ))}
+          <Item label="สิทธิ์การใช้งาน">
+            <span className="flex flex-wrap gap-1.5">
+              <Badge tone={roleTone(profile)}>{roleLabel(profile)}</Badge>
+              {profile.centralStatus === 'resigned' && <Badge tone="amber">ลาออกแล้ว</Badge>}
+            </span>
+          </Item>
+        </DetailRow>
 
-        <div className="grid divide-y divide-stone-100 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-          <div className="px-6 py-5">
-            <h3 className="mb-3 text-sm font-semibold text-stone-900">ข้อมูลพนักงาน</h3>
-            <dl className="space-y-2.5 text-sm">
-              {details.map(d => (
-                <div key={d.label} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3">
-                  <dt className="text-stone-500">{d.label}</dt>
-                  <dd className={`break-words ${d.value ? 'text-stone-900' : 'text-stone-400'}`}>{d.value || '—'}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+        <DetailRow title="เข้าสู่ระบบ" actions={(viewerIsSuper || canSetPassword) && (
+          <>
+            {canSetPassword && <button type="button" onClick={() => setSettingPassword(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><KeyRound size={15} /> ตั้งรหัสผ่านใหม่</button>}
+            {viewerIsSuper && <button type="button" onClick={() => setChangingUsername(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><AtSign size={15} /> แก้ชื่อผู้ใช้</button>}
+          </>
+        )}>
+          <Item label="ชื่อผู้ใช้">
+            <span className="flex items-center gap-1 font-mono text-stone-900">{profile.employeeId}<CopyButton value={profile.employeeId} label="คัดลอกชื่อผู้ใช้" /></span>
+          </Item>
+          <Item label="รหัสผ่าน">
+            <span className="flex flex-wrap items-center gap-1.5">
+              {pw === 'default'
+                ? <><span className="font-mono text-stone-900">{profile.employeeId}</span><CopyButton value={profile.employeeId} label="คัดลอกรหัสผ่าน" /></>
+                : <span className="font-mono text-stone-400">••••••</span>}
+              <Badge tone={PASSWORD_STATE[pw].tone}>{PASSWORD_STATE[pw].label}</Badge>
+            </span>
+          </Item>
+        </DetailRow>
 
-          {/* Signing in: the username, and the password while it is still the default */}
-          <div className="flex flex-col px-6 py-5">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-stone-900"><KeyRound size={15} className="text-stone-500" /> เข้าสู่ระบบ</h3>
-            <dl className="space-y-2.5 text-sm">
-              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3">
-                <dt className="text-stone-500">ชื่อผู้ใช้</dt>
-                <dd className="flex items-center gap-1 font-mono text-stone-900">{profile.employeeId}<CopyButton value={profile.employeeId} label="คัดลอกชื่อผู้ใช้" /></dd>
-              </div>
-              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3">
-                <dt className="text-stone-500">รหัสผ่าน</dt>
-                <dd className="flex flex-wrap items-center gap-1.5">
-                  {pw === 'default'
-                    ? <><span className="font-mono text-stone-900">{profile.employeeId}</span><CopyButton value={profile.employeeId} label="คัดลอกรหัสผ่าน" /></>
-                    : <span className="font-mono text-stone-400">••••••</span>}
-                  <Badge tone={PASSWORD_STATE[pw].tone}>{PASSWORD_STATE[pw].label}</Badge>
-                </dd>
-              </div>
-            </dl>
-            {(viewerIsSuper || canSetPassword) && (
-              <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                {canSetPassword && <button type="button" onClick={() => setSettingPassword(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><KeyRound size={15} /> ตั้งรหัสผ่านใหม่</button>}
-                {viewerIsSuper && <button type="button" onClick={() => setChangingUsername(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><AtSign size={15} /> แก้ชื่อผู้ใช้</button>}
-              </div>
-            )}
-          </div>
-
-          {/* An admin can put a signature on the account so the person can sign online. */}
-          <div className="px-6 py-5">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-stone-900"><Signature size={15} className="text-stone-500" /> ลายเซ็น</h3>
-            <SignatureField uid={profile.uid} signature={profile.signatureImage} canEdit={canManage} onChanged={loadProfile} />
-          </div>
-        </div>
+        {/* An admin can put a signature on the account so the person can sign online. */}
+        <DetailRow title="ลายเซ็น" single>
+          <SignatureField uid={profile.uid} signature={profile.signatureImage} canEdit={canManage} onChanged={loadProfile} />
+        </DetailRow>
       </section>
 
-      {/* Their documents — the same filter bar, table and pages as ประวัติการพิมพ์ทั้งหมด */}
+      {/* Their documents — the filter bar sits on the table it filters */}
       <section>
-        <SectionTitle icon={<FileText size={16} />} className="mb-3">เอกสาร</SectionTitle>
-        <div className="mb-4 rounded-2xl border border-stone-200/60 bg-white p-3 shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
-          <SubmissionFilterBar value={filters} onChange={changeFilters} forms={forms} groups={folders} formGroup={formGroup}
-            resultCount={chains.length} total={chainRows(subs).length} />
-        </div>
+        <h2 className="mb-3 text-sm font-semibold text-stone-900">เอกสาร</h2>
         <div className={ui.tableCard}>
+          <div className="border-b border-stone-100 p-3">
+            <SubmissionFilterBar value={filters} onChange={changeFilters} forms={forms} groups={folders} formGroup={formGroup}
+              resultCount={chains.length} total={chainRows(subs).length} />
+          </div>
           <div className={ui.tableScroll}>
             <table className={ui.table}>
               <thead className={ui.thead}>
