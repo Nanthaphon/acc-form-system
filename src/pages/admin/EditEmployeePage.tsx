@@ -1,8 +1,9 @@
 import { uiAlert } from '../../components/dialog/dialogService'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useGoBack } from '../../shared/useGoBack'
-import { AtSign, KeyRound, Lock, Save, ShieldCheck, UserPen, UserRound } from 'lucide-react'
+import { AtSign, Lock, Save, UserPen } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { getProfileByUid, updateProfile } from '../../data/users'
 import { listCompanies } from '../../data/companies'
@@ -13,13 +14,25 @@ import { dbErrorMessage, EMAIL_NOT_SAVED } from '../../shared/dbError'
 import { emailProblem, normalizeEmail } from '../../shared/emailAddress'
 import { isSuperAdmin, roleLabel, ROLE_OPTIONS } from '../../shared/roles'
 import ChangeUsernameModal from '../../components/ChangeUsernameModal'
-import EmployeeSummaryCard from '../../components/EmployeeSummaryCard'
+import SelectMenu from '../../components/SelectMenu'
 import { PageHeader, ui } from '../../components/ui'
 import type { Company, UserProfile, AccessGroup } from '../../types/schema'
 
+// A row of the form: what it is about on the left, its fields two by two on the right.
+function FormRow({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 px-6 py-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
+      <h2 className="text-sm font-semibold text-stone-900 lg:pt-2">{title}</h2>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{children}</div>
+    </div>
+  )
+}
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="min-w-0"><label className={ui.label}>{label}</label>{children}</div>
+}
+
 export default function EditEmployeePage() {
   const { uid } = useParams<{ uid: string }>()
-  const nav = useNavigate()
   const goBack = useGoBack()
   const { profile: me, refresh } = useAuth()
   const [companies, setCompanies] = useState<Company[]>([])
@@ -71,7 +84,7 @@ export default function EditEmployeePage() {
       })
       if (emailSkipped) uiAlert(EMAIL_NOT_SAVED, { title: 'บันทึกแล้ว ยกเว้นอีเมล' })
       else uiAlert('บันทึกข้อมูลพนักงานแล้ว', { tone: 'success' })
-      nav('/admin/employees')
+      goBack('/admin/employees')
     } catch (err) {
       uiAlert(dbErrorMessage(err), { title: 'บันทึกไม่สำเร็จ' })
     } finally {
@@ -82,15 +95,11 @@ export default function EditEmployeePage() {
   if (!f) return (
     <div className="animate-pulse space-y-4">
       <div className="h-10 w-72 rounded-lg bg-stone-200" />
-      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="h-80 rounded-2xl bg-stone-100" />
-        <div className="h-80 rounded-2xl bg-stone-100" />
-      </div>
+      <div className="h-96 rounded-2xl bg-stone-100" />
     </div>
   )
 
   const fullName = `${f.firstName} ${f.lastName}`.trim()
-  const hint = 'mt-1 text-[11px] text-stone-500'
 
   return (
     <div>
@@ -102,7 +111,7 @@ export default function EditEmployeePage() {
         // Save stays in sight at the top, however far down the form is filled.
         actions={
           <>
-            <button type="button" onClick={() => nav('/admin/employees')} className={ui.btnSecondary}>ยกเลิก</button>
+            <button type="button" onClick={() => goBack('/admin/employees')} className={ui.btnSecondary}>ยกเลิก</button>
             <button type="submit" form="employee-form" disabled={saving || readOnly} className={ui.btnPrimary}>
               <Save size={16} /> {saving ? 'กำลังบันทึก...' : 'บันทึก'}
             </button>
@@ -116,98 +125,55 @@ export default function EditEmployeePage() {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <EmployeeSummaryCard person={f} companies={companies} groups={groups} />
-
-        <form id="employee-form" onSubmit={submit}>
-          <fieldset disabled={readOnly} className="space-y-6">
-            {/* เข้าสู่ระบบ */}
-            <section className={ui.card}>
-              <h2 className={`${ui.cardTitle} mb-4 flex items-center gap-2`}><KeyRound size={16} className="text-stone-400" /> ข้อมูลเข้าสู่ระบบ</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <label className={ui.label}>รหัสพนักงาน (ชื่อผู้ใช้)</label>
-                  <div className="flex gap-2">
-                    <input className={`${ui.input} font-mono`} value={f.employeeId} disabled />
-                    {viewerIsSuper && (
-                      <button type="button" className={`${ui.btnSecondary} shrink-0`} onClick={() => setChangingUsername(true)}>
-                        <AtSign size={16} /> เปลี่ยน
-                      </button>
-                    )}
-                  </div>
-                  <p className={hint}>{viewerIsSuper ? 'ใช้เข้าสู่ระบบ · เปลี่ยนแล้วมีผลทันที' : 'เปลี่ยนได้เฉพาะ Super Admin'}</p>
-                </div>
-                <div>
-                  <label className={ui.label}>อีเมล</label>
-                  <input type="email" className={ui.input} placeholder="สำหรับแจ้งเตือนเอกสารรอเซ็น" value={f.email ?? ''} onChange={e => set('email', e.target.value)} />
-                </div>
+      {/* One card, a row per subject: its name on the left, its fields on the
+          right — no summary card repeating what the fields already say. */}
+      <form id="employee-form" onSubmit={submit} className={`${ui.card} !p-0`}>
+        <fieldset disabled={readOnly} className="divide-y divide-stone-100">
+          <FormRow title="เข้าสู่ระบบ">
+            <Field label="รหัสพนักงาน (ชื่อผู้ใช้)">
+              <div className="flex gap-2">
+                <input className={`${ui.input} font-mono`} value={f.employeeId} disabled />
+                {viewerIsSuper && (
+                  <button type="button" className={`${ui.btnSecondary} shrink-0`} onClick={() => setChangingUsername(true)}>
+                    <AtSign size={16} /> เปลี่ยน
+                  </button>
+                )}
               </div>
-            </section>
+            </Field>
+            <Field label="อีเมล">
+              <input type="email" className={ui.input} value={f.email ?? ''} onChange={e => set('email', e.target.value)} />
+            </Field>
+          </FormRow>
 
-            {/* ข้อมูลส่วนตัว */}
-            <section className={ui.card}>
-              <h2 className={`${ui.cardTitle} mb-4 flex items-center gap-2`}><UserRound size={16} className="text-stone-400" /> ข้อมูลส่วนตัว</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <div>
-                  <label className={ui.label}>ชื่อ</label>
-                  <input className={ui.input} placeholder="ชื่อจริง" value={f.firstName} onChange={e => set('firstName', e.target.value)} />
-                </div>
-                <div>
-                  <label className={ui.label}>นามสกุล</label>
-                  <input className={ui.input} placeholder="นามสกุล" value={f.lastName} onChange={e => set('lastName', e.target.value)} />
-                </div>
-                <div>
-                  <label className={ui.label}>ชื่อเล่น</label>
-                  <input className={ui.input} value={f.nickname ?? ''} onChange={e => set('nickname', e.target.value)} />
-                </div>
-                <div>
-                  <label className={ui.label}>ตำแหน่ง</label>
-                  <OptionInput className={ui.input} placeholder="เช่น หัวหน้าฝ่ายบัญชี" value={f.position} options={lists.position} onChange={v => set('position', v)} />
-                </div>
-              </div>
-            </section>
+          <FormRow title="ข้อมูลส่วนตัว">
+            <Field label="ชื่อ"><input className={ui.input} value={f.firstName} onChange={e => set('firstName', e.target.value)} /></Field>
+            <Field label="นามสกุล"><input className={ui.input} value={f.lastName} onChange={e => set('lastName', e.target.value)} /></Field>
+            <Field label="ชื่อเล่น"><input className={ui.input} value={f.nickname ?? ''} onChange={e => set('nickname', e.target.value)} /></Field>
+            <Field label="ตำแหน่ง"><OptionInput className={ui.input} value={f.position} options={lists.position} onChange={v => set('position', v)} /></Field>
+          </FormRow>
 
-            {/* สังกัด & สิทธิ์ */}
-            <section className={ui.card}>
-              <h2 className={`${ui.cardTitle} mb-4 flex items-center gap-2`}><ShieldCheck size={16} className="text-stone-400" /> สังกัดและสิทธิ์การใช้งาน</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <label className={ui.label}>บริษัท</label>
-                  <select className={ui.input} value={f.companyId} onChange={e => set('companyId', e.target.value)}>
-                    <option value="">— เลือกบริษัท —</option>
-                    {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className={ui.label}>แผนก</label>
-                  <OptionInput className={ui.input} placeholder="เช่น Payroll" value={f.department} options={lists.department} onChange={v => set('department', v)} />
-                </div>
-                <div>
-                  <label className={ui.label}>กลุ่มการเข้าถึง</label>
-                  <select className={ui.input} value={f.accessGroup ?? ''} onChange={e => set('accessGroup', e.target.value)}>
-                    <option value="">— ไม่ระบุ —</option>
-                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                  </select>
-                  <p className={hint}>กำหนดว่าเห็นฟอร์มไหนบ้าง</p>
-                </div>
-                <div>
-                  <label className={ui.label}>สิทธิ์การใช้งาน</label>
-                  {targetIsSuper || isSelf ? (
-                    <>
-                      <select className={ui.input} disabled><option>{roleLabel(f)}</option></select>
-                      <p className={hint}>{targetIsSuper ? 'สิทธิ์ของ Super Admin เปลี่ยนไม่ได้' : 'เปลี่ยนสิทธิ์ของตัวเองไม่ได้'}</p>
-                    </>
-                  ) : (
-                    <select className={ui.input} value={f.role} onChange={e => set('role', e.target.value)}>
-                      {ROLE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  )}
-                </div>
-              </div>
-            </section>
-          </fieldset>
-        </form>
-      </div>
+          <FormRow title="สังกัดและสิทธิ์">
+            <Field label="บริษัท">
+              <SelectMenu ariaLabel="บริษัท" className={ui.input} value={f.companyId} onChange={v => set('companyId', v)}
+                options={[{ value: '', label: 'เลือกบริษัท' }, ...companies.map(c => ({ value: c.id, label: c.name }))]} />
+            </Field>
+            <Field label="แผนก"><OptionInput className={ui.input} value={f.department} options={lists.department} onChange={v => set('department', v)} /></Field>
+            <Field label="กลุ่มการเข้าถึง">
+              <SelectMenu ariaLabel="กลุ่มการเข้าถึง" className={ui.input} value={f.accessGroup ?? ''} onChange={v => set('accessGroup', v)}
+                options={[{ value: '', label: 'ไม่ระบุ' }, ...groups.map(g => ({ value: g.id, label: g.name }))]} />
+            </Field>
+            <Field label="สิทธิ์การใช้งาน">
+              {targetIsSuper || isSelf ? (
+                <input className={ui.input} value={roleLabel(f)} disabled
+                  title={targetIsSuper ? 'สิทธิ์ของ Super Admin เปลี่ยนไม่ได้' : 'เปลี่ยนสิทธิ์ของตัวเองไม่ได้'} />
+              ) : (
+                <SelectMenu ariaLabel="สิทธิ์การใช้งาน" className={ui.input} value={f.role} onChange={v => set('role', v)}
+                  options={ROLE_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
+              )}
+            </Field>
+          </FormRow>
+        </fieldset>
+      </form>
 
       {changingUsername && <ChangeUsernameModal profile={f} onClose={() => setChangingUsername(false)} onDone={afterUsernameChange} />}
     </div>
