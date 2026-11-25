@@ -73,6 +73,8 @@ describe('ส่วนลดรายบรรทัดเป็นจำนว�
   it('reads a line given baht as จำนวนเงิน, with its amount in the box', () => {
     const { onItemsChange } = show(byLine, [{ detail: 'a', amount: 6000, [ROW_DISC_AMT_KEY]: 500 }, { detail: 'b', amount: 4000 }])
     expect(screen.getByRole('combobox', { name: 'ส่วนลด รายการที่ 1' })).toHaveAttribute('data-value', 'amount')
+    // The narrow column's box reads the short word, not a cut-off จำนวนเงิน.
+    expect(screen.getByRole('combobox', { name: 'ส่วนลด รายการที่ 1' })).toHaveTextContent(/^บาท$/)
     const box = screen.getByRole('spinbutton', { name: 'ส่วนลด รายการที่ 1 (บาท)' })
     expect(box).toHaveValue(500)
     fireEvent.change(box, { target: { value: '750' } })

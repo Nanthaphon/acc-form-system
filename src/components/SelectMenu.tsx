@@ -3,7 +3,8 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 
-export interface SelectOption { value: string; label: string; disabled?: boolean }
+/** `short`: what the box reads once this one is picked, where the box is narrow. */
+export interface SelectOption { value: string; label: string; short?: string; disabled?: boolean }
 
 interface Props {
   value: string
@@ -131,7 +132,7 @@ export default function SelectMenu({ value, onChange, options, ariaLabel, classN
         style={style}
         className={`inline-flex items-center gap-1 text-left ${className} ${open ? 'border-clay-500 ring-2 ring-clay-100' : ''}`}
       >
-        <span className={`min-w-0 flex-1 truncate ${value ? '' : 'text-stone-400'}`}>{picked?.label ?? value}</span>
+        <span className={`min-w-0 flex-1 truncate ${value ? '' : 'text-stone-400'}`}>{picked?.short ?? picked?.label ?? value}</span>
         <ChevronDown aria-hidden size={14} className={`shrink-0 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && pos && createPortal(

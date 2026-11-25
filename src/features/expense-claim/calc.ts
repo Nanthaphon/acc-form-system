@@ -672,6 +672,8 @@ const SEQ_COL_PX = 32      // the "#" column (w-8)
 export const ACTION_COL_PX = 48
 // A column a tax is picked in on the fill-in table (a VAT tick, a withholding rate).
 export const TICK_COL_PX = 72
+// The discount's column holds a choice and, for one in baht, an amount to type.
+export const DISC_COL_PX = 112
 
 // The fill-in table is the sheet's table, drawn at the size it prints: each
 // column as wide as its printed cell, so what is typed wraps at the same word

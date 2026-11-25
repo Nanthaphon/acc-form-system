@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ALargeSmall, Link2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { ExpenseHeader, ExpenseRow, FormColumn, HeaderField } from '../../types/schema'
 import { emptyRow, EXPENSE_CLAIM_DEFAULT_COLUMNS, isTextCol, sectionTitles, SEQ_COLUMN_WIDTH } from '../../types/schema'
-import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, ROW_DISC_AMT_KEY, DISC_PRESETS, rowDiscRate, rowDiscAmount, lineDiscount, TICK, UNTICK } from './calc'
+import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, DISC_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, ROW_DISC_AMT_KEY, DISC_PRESETS, rowDiscRate, rowDiscAmount, lineDiscount, TICK, UNTICK } from './calc'
 import { formatMoney } from '../../shared/money'
 import DateInput from '../../components/DateInput'
 import { AUTO_FIELDS, autoValue, parseTemplate, templateFields } from '../../shared/bodyTemplate'
@@ -216,6 +216,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   const taxedAgain = !!onNet?.vat || !!onNet?.whtRate
   // VAT picked line by line is a tick (it is always 7%); withholding and
   // ค่าประกันงาน are a rate per line, so their columns hold a choice instead.
+  const tickPx = (t: { rate?: RateKind }) => t.rate === 'disc' ? DISC_COL_PX : TICK_COL_PX
   const tickCols: { key: string; label: string; rate?: RateKind }[] = [
     ...(vatByRow ? [{ key: ROW_VAT_KEY, label: 'VAT 7%' }] : []),
     ...(whtByRow ? [{ key: ROW_WHT_KEY, label: 'หัก ณ ที่จ่าย', rate: 'wht' as const }] : []),
@@ -230,7 +231,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   // never below its own size: a narrow screen scrolls instead.
   const seqPx = layout.seq
   const colPx = layout.cols
-  const tablePx = (showSeq ? seqPx : 0) + colPx.reduce((s, w) => s + w, 0) + tickCols.length * TICK_COL_PX + ACTION_COL_PX
+  const tablePx = (showSeq ? seqPx : 0) + colPx.reduce((s, w) => s + w, 0) + tickCols.reduce((s, t) => s + tickPx(t), 0) + ACTION_COL_PX
   const tableBox = useRef<HTMLDivElement>(null)
   const [boxWidth, setBoxWidth] = useState(0)
   useLayoutEffect(() => {
@@ -405,7 +406,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                       </th>
                     ))}
                     {tickCols.map(t => (
-                      <th key={t.key} style={{ width: TICK_COL_PX }} className="whitespace-pre-line border-b border-r border-stone-200 border-r-clay-100 bg-clay-50 px-1.5 py-2.5 text-center text-[11px] font-medium text-clay-700">
+                      <th key={t.key} style={{ width: tickPx(t) }} className="whitespace-pre-line border-b border-r border-stone-200 border-r-clay-100 bg-clay-50 px-1.5 py-2.5 text-center text-[11px] font-medium text-clay-700">
                         {t.label}
                       </th>
                     ))}
@@ -488,8 +489,8 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                                 options={[
                                   { value: '0', label: kind === 'disc' ? 'ไม่ลด' : 'ไม่หัก' },
                                   ...ratePresets(kind).map(r => ({ value: String(r), label: `${r}%` })),
-                                  { value: 'other', label: kind === 'disc' ? 'อื่นๆ (%)' : 'อื่นๆ' },
-                                  ...(kind === 'disc' ? [{ value: 'amount', label: 'จำนวนเงิน (บาท)' }] : []),
+                                  { value: 'other', label: kind === 'disc' ? 'อื่นๆ (%)' : 'อื่นๆ', short: 'อื่นๆ' },
+                                  ...(kind === 'disc' ? [{ value: 'amount', label: 'จำนวนเงิน (บาท)', short: 'บาท' }] : []),
                                 ]}
                                 onChange={v => {
                                   setOtherRateRows(prev => {
@@ -505,7 +506,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                                 }}
                               />
                               {choice === 'amount' ? (
-                                <span className="flex items-center gap-0.5 text-xs text-stone-500">
+                                <span className="flex w-full items-center gap-1 text-xs text-stone-500">
                                   <input
                                     type="number"
                                     inputMode="decimal"
@@ -513,14 +514,14 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                                     step="0.01"
                                     autoFocus={!rowDiscAmount(row)}
                                     aria-label={`ส่วนลด รายการที่ ${i + 1} (บาท)`}
-                                    className="w-16 rounded-md border border-stone-200 bg-white px-1 py-0.5 text-right text-xs focus:border-clay-500 focus:outline-none focus:ring-2 focus:ring-clay-100"
+                                    className="w-full min-w-0 flex-1 rounded-md border border-stone-200 bg-white px-1.5 py-0.5 text-right text-xs focus:border-clay-500 focus:outline-none focus:ring-2 focus:ring-clay-100"
                                     value={rowDiscAmount(row) || ''}
                                     onChange={e => {
                                       const n = Number(e.target.value)
                                       setRowDiscAmount(i, Number.isFinite(n) && n > 0 ? n : 0)
                                     }}
                                   />
-                                  บาท
+                                  <span className="shrink-0">บาท</span>
                                 </span>
                               ) : rateAmount(kind, i, rate) > 0 && (
                                 <span data-rate-amount className="text-xs font-medium tabular-nums text-brick-600">
