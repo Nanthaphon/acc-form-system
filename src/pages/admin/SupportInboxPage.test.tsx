@@ -68,6 +68,13 @@ describe('รับเรื่องแจ้งปัญหา', () => {
     expect(screen.getAllByLabelText('ยังไม่ได้อ่าน')).toHaveLength(2)
   })
 
+  it('ticks the ones that are done', async () => {
+    show()
+    await screen.findByText('บันทึกไม่ได้')
+    expect(screen.getAllByLabelText('ทำแล้ว')).toHaveLength(1)
+    expect(screen.getByText('เสร็จไปแล้ว').closest('button')).toContainElement(screen.getByLabelText('ทำแล้ว'))
+  })
+
   it('opens a conversation and moves it to เสร็จแล้ว', async () => {
     show()
     fireEvent.click(await screen.findByText('บันทึกไม่ได้'))

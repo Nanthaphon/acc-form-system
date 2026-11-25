@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ListSkeleton } from '../../components/TableSkeleton'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Headset, MessagesSquare, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Headset, MessagesSquare, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import {
   deleteTicket, isUnread, listAllTickets, listMessages, setTicketStatus, supportAvailable,
@@ -139,6 +139,7 @@ export default function SupportInboxPage() {
                       <span className="flex items-center gap-2">
                         <span className={`min-w-0 flex-1 truncate text-sm ${fresh ? 'font-semibold text-stone-900' : 'font-medium text-stone-800'}`}>{t.reporterName || 'ไม่ระบุชื่อ'}</span>
                         {fresh && <span className="h-2 w-2 shrink-0 rounded-full bg-clay-600" aria-label="ยังไม่ได้อ่าน" />}
+                        {t.status === 'done' && <CircleCheck size={16} className="shrink-0 text-olive-600" aria-label="ทำแล้ว" />}
                         <span className="shrink-0 text-xs text-stone-400" title={formatDateTime(t.lastMessageAt)}>{shortWhen(t.lastMessageAt)}</span>
                       </span>
                       <span className={`mt-0.5 block truncate text-sm ${fresh ? 'text-stone-900' : 'text-stone-500'}`}>{t.subject}</span>
