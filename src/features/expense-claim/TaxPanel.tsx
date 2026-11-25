@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { ExpenseHeader, ExpenseRow, FormColumn, TaxScope } from '../../types/schema'
-import { retLines, rowHasNumbers, tableWht, tickedRowCount, whtLines, withWhtRate, ROW_VAT_KEY, STANDARD_WHT, TICK, WHT_PRESETS } from './calc'
+import type { DocDiscount, ExpenseHeader, ExpenseRow, FormColumn, TaxScope } from '../../types/schema'
+import { discLines, retLines, rowHasNumbers, tableWht, tickedRowCount, whtLines, withWhtRate, ROW_VAT_KEY, STANDARD_WHT, TICK, WHT_PRESETS } from './calc'
 import type { RateLine, TaxBases, TaxResult } from './calc'
 import { bahtText } from '../../shared/bahttext'
 import { formatMoney as fmt } from '../../shared/money'
@@ -78,7 +78,21 @@ function TaxRow({ name, on, onToggle, amount, children, below }: {
   )
 }
 
-export default function TaxPanel({ header, onHeaderChange, items, onItemsChange, cols, tax, bases, taxedAgain, whtInTable = false }: {
+// % or บาท for a discount on the whole document.
+function UnitPicker({ value, onChange }: { value: DocDiscount['type']; onChange: (v: DocDiscount['type']) => void }) {
+  return (
+    <span role="radiogroup" aria-label="หน่วยส่วนลด" className="inline-flex overflow-hidden rounded-lg border border-stone-200 bg-white text-xs">
+      {([['percent', '%'], ['amount', 'บาท']] as const).map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+          className={`px-2.5 py-1 transition-colors ${value === v ? 'bg-clay-600 font-medium text-white' : 'text-stone-500 hover:bg-stone-50'}`}>
+          {text}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+export default function TaxPanel({ header, onHeaderChange, items, onItemsChange, cols, tax, bases, taxedAgain, whtInTable = false, allowDiscount = false }: {
   header: ExpenseHeader
   onHeaderChange: (h: ExpenseHeader) => void
   items: ExpenseRow[]
@@ -90,7 +104,11 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
   /** The form works หัก ณ ที่จ่าย out in its own columns: its row here shows
    *  what the table took, with no switch of its own. */
   whtInTable?: boolean
+  /** The form offers ส่วนลด (or this document already has one). */
+  allowDiscount?: boolean
 }) {
+  const disc = header.discount
+  const setDisc = (patch: Partial<DocDiscount>) => onHeaderChange({ ...header, discount: { type: 'percent', value: 0, ...disc, ...patch } })
   const vatByRow = FEATURES.taxPerRow && !!header.vat && header.vatScope === 'rows'
   // Lines each carrying a rate of their own (picked in the table).
   const whtByRow = FEATURES.taxPerRow && !!header.whtRate && header.whtScope === 'rows'
@@ -149,6 +167,40 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
 
   return (
     <div className="rounded-xl border border-stone-200 bg-stone-50 px-5 py-2">
+      {/* ส่วนลด first: it comes off before any tax below is worked out. */}
+      {allowDiscount && (
+        <TaxRow
+          name="ส่วนลด"
+          on={!!disc}
+          onToggle={on => onHeaderChange({ ...header, discount: on ? { type: 'percent', value: 0 } : undefined })}
+          amount={<span className="text-brick-600">−{fmt(tax.discountAmount)}</span>}
+          below={disc?.scope === 'rows' && byRateHint('ส่วนลด', 'ส่วนลด', discLines(bases))}
+        >
+          {disc?.scope === 'rows' ? (
+            <span className="text-xs text-stone-500">อัตราเลือกในตาราง</span>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                aria-label={disc?.type === 'amount' ? 'ส่วนลด (บาท)' : 'ส่วนลด (%)'}
+                className={`${NUMBER_BOX} ${disc?.type === 'amount' ? '!w-28' : ''}`}
+                value={disc?.value || ''}
+                placeholder="0"
+                onChange={e => {
+                  const n = Number(e.target.value)
+                  const v = Number.isFinite(n) && n > 0 ? n : 0
+                  setDisc({ value: disc?.type === 'amount' ? v : Math.min(v, 100) })
+                }}
+              />
+              <UnitPicker value={disc?.type ?? 'percent'} onChange={type => setDisc({ type, value: 0 })} />
+            </span>
+          )}
+          {FEATURES.taxPerRow && <ScopePicker value={disc?.scope} onChange={v => setDisc({ scope: v })} label="ขอบเขตส่วนลด" />}
+        </TaxRow>
+      )}
       <TaxRow
         name="ภาษีมูลค่าเพิ่ม 7%"
         on={!!header.vat}
@@ -326,6 +378,9 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
 
       <div className="space-y-1 border-t border-stone-300 py-3 text-sm">
         <div className="flex justify-between text-stone-600"><span>ยอดรวมก่อนภาษี</span><span className="tabular-nums">{fmt(tax.subtotal)}</span></div>
+        {tax.discountAmount > 0 && (
+          <div className="flex justify-between text-stone-600"><span>หลังหักส่วนลด</span><span className="tabular-nums">{fmt(tax.subtotal - tax.discountAmount)}</span></div>
+        )}
         {taxedAgain && (
           <>
             <div className="flex justify-between font-medium text-stone-700">

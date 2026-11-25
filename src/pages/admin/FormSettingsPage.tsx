@@ -69,6 +69,7 @@ const SETTING_NAMES: Record<string, string> = {
   bodyText: 'ข้อความใต้ตาราง',
   showRequester: 'ส่วนข้อมูลผู้เบิก',
   showAmountWords: 'กล่องจำนวนเงินเป็นตัวหนังสือ',
+  allowDiscount: 'การเปิดใช้ส่วนลด',
   requesterTitle: 'หัวข้อส่วนผู้เบิก',
   itemsTitle: 'หัวข้อส่วนรายการ',
   active: 'สถานะเปิด/ปิดฟอร์ม',
@@ -798,6 +799,10 @@ export default function FormSettingsPage() {
           <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700">
             <input type="checkbox" checked={settings.showAmountWords !== false} onChange={e => setSettings(s => ({ ...s, showAmountWords: e.target.checked }))} />
             แสดงจำนวนเงินเป็นตัวอักษร
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700">
+            <input type="checkbox" checked={!!settings.allowDiscount} onChange={e => setSettings(s => ({ ...s, allowDiscount: e.target.checked }))} />
+            เปิดใช้ส่วนลด
           </label>
         </div>
       </Section>

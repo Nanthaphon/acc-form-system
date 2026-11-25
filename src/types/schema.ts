@@ -76,6 +76,7 @@ export function isActive(x: { active?: boolean }): boolean {
 }
 
 export interface FormSettings {
+  allowDiscount?: boolean      // ส่วนลด offered on this form (off unless the admin turns it on)
   formType: string; title: string; subject: string; attention: string; formCode: string
   categories: string[]; notes: string[]
   columns: FormColumn[]
@@ -209,11 +210,20 @@ export interface ExpenseTotals {
   vatAmount?: number           // 7% of subtotal when VAT is ticked
   whtAmount?: number           // withholding tax deducted (3% or 5% of subtotal)
   retentionAmount?: number     // ค่าประกันงาน held back, a % of subtotal
+  discountAmount?: number      // ส่วนลด, taken off before the taxes
   netTotal?: number            // subtotal + VAT − withholding − retention
 }
 
 // Whether a tax is charged on the whole document or only on chosen lines.
 export type TaxScope = 'all' | 'rows'
+
+// A discount on the whole document — a percentage, or so many baht — or, with
+// scope 'rows', a percentage each line picks for itself in the table.
+export interface DocDiscount {
+  type: 'percent' | 'amount'
+  value: number
+  scope?: TaxScope
+}
 
 // How large the text is in this document — see shared/textSize.
 export type DocTextSize = 'small' | 'normal' | 'large'
@@ -232,6 +242,8 @@ export interface ExpenseHeader {
   whtScope?: TaxScope
   retentionRate?: number       // ค่าประกันงาน held back (%), deducted like withholding
   retentionScope?: TaxScope    // on everything (default) or only the ticked lines
+  // ส่วนลด, taken off before any tax (see calc.taxBases). Present = switched on.
+  discount?: DocDiscount
   // A second round of tax, charged on the net rather than on the items —
   // for a document that is taxed again as a whole (see taxSummary).
   vatOnNet?: boolean           // add 7% VAT to the net

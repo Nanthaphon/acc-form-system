@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ALargeSmall, Link2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { ExpenseHeader, ExpenseRow, FormColumn, HeaderField } from '../../types/schema'
 import { emptyRow, EXPENSE_CLAIM_DEFAULT_COLUMNS, isTextCol, sectionTitles, SEQ_COLUMN_WIDTH } from '../../types/schema'
-import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, TICK, UNTICK } from './calc'
+import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, DISC_PRESETS, rowDiscRate, TICK, UNTICK } from './calc'
 import { formatMoney } from '../../shared/money'
 import DateInput from '../../components/DateInput'
 import { AUTO_FIELDS, autoValue, parseTemplate, templateFields } from '../../shared/bodyTemplate'
@@ -10,6 +10,9 @@ import type { TemplateField } from '../../shared/bodyTemplate'
 import { BLANK_LIMITS, blankWidth } from './blankSizing'
 import { FEATURES } from '../../shared/features'
 import TaxPanel from './TaxPanel'
+
+// A tax (or discount) a line picks its own rate for in the table.
+type RateKind = 'wht' | 'ret' | 'disc'
 import GrowTextarea from '../../components/GrowTextarea'
 import SelectMenu from '../../components/SelectMenu'
 import { textPx, textSizeScale, DEFAULT_TEXT_PX, MAX_TEXT_PX, MIN_TEXT_PX } from '../../shared/textSize'
@@ -28,6 +31,7 @@ interface Props {
   requesterTitle?: string     // section headings, editable per form (see sectionTitles)
   itemsTitle?: string
   showSeq?: boolean           // show the ลำดับ column (default true)
+  allowDiscount?: boolean     // the form offers ส่วนลด (FormSettings.allowDiscount)
   seqWidth?: number           // the ลำดับ column's printed width (mm), as the form sets it
 }
 
@@ -169,7 +173,7 @@ function fmt(n: number): string {
   return formatMoney(n)
 }
 
-export default function ExpenseClaimForm({ header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH }: Props) {
+export default function ExpenseClaimForm({ header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH, allowDiscount = false }: Props) {
   const cols = columns ?? EXPENSE_CLAIM_DEFAULT_COLUMNS
   const titles = sectionTitles({ requesterTitle, itemsTitle })
   const textSize = textPx(header.textSize)
@@ -204,7 +208,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   // its rate (the document's, until a line is given its own) and can change it.
   const whtByRow = inTable || (FEATURES.taxPerRow && !!header.whtRate)
   const whtEachLine = scopes.wht === 'rows'
-  const bases = taxBases(cols, items, scopes)
+  const bases = taxBases(cols, items, scopes, header.discount)
   const tax = taxSummary(total, header.vat, header.whtRate, header.retentionRate, bases, onNet)
   // What the paragraphs' automatic fields show — the same figures the sheet prints.
   const autoValues = { company: companyName, amount: tax.netTotal, requester: `${header.firstName} ${header.lastName}`, position: header.position }
@@ -213,10 +217,11 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   const taxedAgain = !!onNet?.vat || !!onNet?.whtRate
   // VAT picked line by line is a tick (it is always 7%); withholding and
   // ค่าประกันงาน are a rate per line, so their columns hold a choice instead.
-  const tickCols: { key: string; label: string; rate?: 'wht' | 'ret' }[] = [
+  const tickCols: { key: string; label: string; rate?: RateKind }[] = [
     ...(vatByRow ? [{ key: ROW_VAT_KEY, label: 'VAT 7%' }] : []),
     ...(whtByRow ? [{ key: ROW_WHT_KEY, label: 'หัก ณ ที่จ่าย', rate: 'wht' as const }] : []),
     ...(!!header.retentionRate && scopes.ret === 'rows' ? [{ key: ROW_RET_RATE_KEY, label: 'ประกันงาน', rate: 'ret' as const }] : []),
+    ...(header.discount?.scope === 'rows' ? [{ key: ROW_DISC_RATE_KEY, label: 'ส่วนลด', rate: 'disc' as const }] : []),
   ]
 
   // The table is the sheet's, at the size it prints — so a line typed in a box
@@ -246,8 +251,9 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
   const spareLastPx = room > 0 ? Math.max(0, Math.floor(room / zoom - tablePx)) : 0
   // Lines where อื่นๆ was picked and the rate is still being typed, as "wht:3".
   const [otherRateRows, setOtherRateRows] = useState<Set<string>>(new Set())
-  const setRowRate = (kind: 'wht' | 'ret', i: number, rate: number) => {
-    const set: ExpenseRow = kind === 'wht' ?{ [ROW_WHT_RATE_KEY]: rate, [ROW_WHT_KEY]: UNTICK } : { [ROW_RET_RATE_KEY]: rate }
+  const setRowRate = (kind: RateKind, i: number, rate: number) => {
+    const set: ExpenseRow = kind === 'wht' ? { [ROW_WHT_RATE_KEY]: rate, [ROW_WHT_KEY]: UNTICK }
+      : kind === 'disc' ? { [ROW_DISC_RATE_KEY]: rate } : { [ROW_RET_RATE_KEY]: rate }
     // One line given its own rate while the document withholds every line at
     // one: from now on each line carries a rate, the others keeping the one they had.
     if (kind === 'wht' && !inTable && !whtEachLine) {
@@ -257,16 +263,16 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
     }
     onItemsChange(items.map((r, x) => x === i ? { ...r, ...set } : r))
   }
-  const ratePresets = (kind: 'wht' | 'ret') => kind === 'wht' ? WHT_PRESETS : RET_PRESETS
+  const ratePresets = (kind: RateKind) => kind === 'wht' ? WHT_PRESETS : kind === 'disc' ? DISC_PRESETS : RET_PRESETS
   // What a line's rate comes to in baht, shown under its choice — so the
   // person picking 3% sees the 30.00 it takes, not only the percentage.
   const whtBase = whtBaseColumn(cols)
-  const rateAmount = (kind: 'wht' | 'ret', i: number, rate: number): number => {
+  const rateAmount = (kind: RateKind, i: number, rate: number): number => {
     if (!(rate > 0) || !items[i]) return 0
     const base = kind === 'wht' ? (whtBase ? Number(computed[i]?.[whtBase]) || 0 : 0) : lineTaxBase(cols, items[i])
     return round2(base * rate / 100)
   }
-  const rateChoice = (kind: 'wht' | 'ret', i: number, rate: number): string =>
+  const rateChoice = (kind: RateKind, i: number, rate: number): string =>
     otherRateRows.has(`${kind}:${i}`) || (rate > 0 && !ratePresets(kind).includes(rate)) ? 'other' : String(rate)
 
   const categoryOptions = categories ?? CATEGORIES
@@ -464,7 +470,8 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                         }
                         // An older ticked line shows the document's rate, which is what it is withheld at.
                         const kind = t.rate
-                        const rate = kind !== 'wht' ? rowRetRate(row)
+                        const rate = kind === 'disc' ? rowDiscRate(row)
+                          : kind !== 'wht' ? rowRetRate(row)
                           : inTable || whtEachLine ? rowWhtRate(row) ?? (header.whtRate || 0)
                           : header.whtRate || 0   // every line at the document's rate
                         const choice = rateChoice(kind, i, rate)
@@ -476,7 +483,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                                 className={`w-full rounded-md border border-stone-200 bg-white px-1.5 py-1 text-xs focus:border-clay-500 focus:outline-none focus:ring-2 focus:ring-clay-100 ${rate > 0 ? 'font-medium text-stone-900' : 'text-stone-500'}`}
                                 value={choice}
                                 options={[
-                                  { value: '0', label: 'ไม่หัก' },
+                                  { value: '0', label: kind === 'disc' ? 'ไม่ลด' : 'ไม่หัก' },
                                   ...ratePresets(kind).map(r => ({ value: String(r), label: `${r}%` })),
                                   { value: 'other', label: 'อื่นๆ' },
                                 ]}
@@ -574,7 +581,8 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
       {/* Taxes and the total — see TaxPanel */}
       {hasColumns && (
         <TaxPanel header={header} onHeaderChange={onHeaderChange} items={items} onItemsChange={onItemsChange}
-          cols={cols} tax={tax} bases={bases} taxedAgain={taxedAgain} whtInTable={inTable} />
+          cols={cols} tax={tax} bases={bases} taxedAgain={taxedAgain} whtInTable={inTable}
+          allowDiscount={allowDiscount || !!header.discount} />
       )}
     </div>
   )

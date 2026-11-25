@@ -1,4 +1,4 @@
-import type { FormColumn, ExpenseRow, TaxScope } from '../../types/schema'
+import type { DocDiscount, FormColumn, ExpenseRow, TaxScope } from '../../types/schema'
 import { calcOperands, isTextCol } from '../../types/schema'
 import { bahtText } from '../../shared/bahttext'
 
@@ -125,6 +125,16 @@ export const WHT_PRESETS = [1, 2, 3, 5]
 // way withholding is: one contractor's work at 5%, another's at 10%.
 export const ROW_RET_RATE_KEY = 'tax:retRate'
 export const RET_PRESETS = [5, 10]
+
+// ส่วนลด picked line by line: each line its own percentage.
+export const ROW_DISC_RATE_KEY = 'tax:discRate'
+export const DISC_PRESETS = [5, 10, 15, 20]
+
+/** The discount a line takes, in %; 0 for a line with none. */
+export function rowDiscRate(row: ExpenseRow): number {
+  const own = Number(row[ROW_DISC_RATE_KEY])
+  return Number.isFinite(own) && own > 0 ? Math.min(own, 100) : 0
+}
 
 /** The rate ค่าประกันงาน is held back at on a line; 0 for a line not held back. */
 export function rowRetRate(row: ExpenseRow): number {
@@ -254,29 +264,66 @@ export interface TaxBases {
   /** Withholding the table itself worked out (a whtRow column's total) —
    *  taken as it is, whether or not the document's withholding is on. */
   whtFixed?: number
+  /** ส่วนลด taken off the subtotal before any tax; 0 with none. */
+  discount?: number
+  /** Only when the discount is picked line by line: the lines by rate. */
+  discGroups?: WhtGroup[]
+}
+
+/** What a document discount comes to on `subtotal` — a percentage of it, or
+ *  so many baht (never more than the subtotal). */
+export function documentDiscount(subtotal: number, d?: DocDiscount): number {
+  if (!d || d.scope === 'rows' || !(d.value > 0) || !(subtotal > 0)) return 0
+  return d.type === 'amount' ? round2(Math.min(d.value, subtotal)) : round2(subtotal * Math.min(d.value, 100) / 100)
 }
 
 // What VAT and withholding are each worked out on, given how this document
 // charges them. 'all' is the whole subtotal; 'rows' is the picked lines.
+//
+// A discount comes off first, and every tax is worked out on what is left:
+// a line's own discount comes off that line; a discount on the whole document
+// comes off every base in proportion (10% off the document is 10% off what
+// VAT, withholding and ค่าประกันงาน are each charged on).
 export function taxBases(
   columns: FormColumn[], rows: ExpenseRow[], scopes: { vat?: TaxScope; wht?: TaxScope; ret?: TaxScope },
+  discount?: DocDiscount,
 ): TaxBases {
-  const everything = grandTotal(columns, rows)
-  const lineTotal = (r: ExpenseRow) => lineTaxBase(columns, r)
+  const raw = (r: ExpenseRow) => lineTaxBase(columns, r)
+  const discByLine = discount?.scope === 'rows'
+  const lineTotal = (r: ExpenseRow) => discByLine ? raw(r) * (1 - rowDiscRate(r) / 100) : raw(r)
   const ticked = (key: string) => round2(rows.filter(r => isRowTicked(r, key)).reduce((s, r) => s + lineTotal(r), 0))
 
-  const byRate = (rateOf: (r: ExpenseRow) => number | null): WhtGroup[] => {
+  const byRate = (rateOf: (r: ExpenseRow) => number | null, baseOf = lineTotal): WhtGroup[] => {
     const groups = new Map<number | null, WhtGroup>()
     for (const r of rows) {
       const rate = rateOf(r)
       if (rate === 0) continue
       const g = groups.get(rate) ?? { rate, base: 0, count: 0 }
-      g.base = round2(g.base + lineTotal(r)); g.count++
+      g.base = round2(g.base + baseOf(r)); g.count++
       groups.set(rate, g)
     }
     return [...groups.values()]
   }
   const sumOf = (groups: WhtGroup[]) => round2(groups.reduce((s, g) => s + g.base, 0))
+
+  // The discount, and how much of each base is left once it is off.
+  const discGroups = discByLine ? byRate(rowDiscRate, raw) : undefined
+  const discountOn = (s: number) => {
+    const off = discGroups ? round2(rateLines(discGroups).reduce((t, l) => t + l.amount, 0)) : documentDiscount(s, discount)
+    return { off, factor: !discGroups && s > 0 ? (s - off) / s : 1 }
+  }
+  // A document discount scales every base; a line's own is already in lineTotal.
+  const withDiscount = (b: TaxBases, s: number): TaxBases => {
+    const { off, factor } = discountOn(s)
+    if (!off && !discGroups) return b
+    const f = (n: number) => round2(n * factor)
+    const g = (gs?: WhtGroup[]) => gs?.map(x => ({ ...x, base: f(x.base) }))
+    return {
+      ...b, vat: f(b.vat), wht: f(b.wht), ...(b.ret !== undefined ? { ret: f(b.ret) } : {}),
+      ...(b.whtGroups ? { whtGroups: g(b.whtGroups) } : {}), ...(b.retGroups ? { retGroups: g(b.retGroups) } : {}),
+      discount: off, ...(discGroups ? { discGroups } : {}),
+    }
+  }
 
   // Worked out in the table: every line has its own rate, on the column the
   // table charges it on, and the total is what the table's column adds up to.
@@ -297,24 +344,28 @@ export function taxBases(
     const whtGroups = [...groups.values()]
     const retGroups = scopes.ret === 'rows' ? byRate(rowRetRate) : undefined
     const subtotal = taxSubtotal(columns, rows)
-    return {
-      vat: scopes.vat === 'rows' ? ticked(ROW_VAT_KEY) : subtotal,
+    // Lines' own discounts come off the subtotal here; a document's, in withDiscount.
+    const left = discGroups ? round2(subtotal - discountOn(subtotal).off) : subtotal
+    return withDiscount({
+      vat: scopes.vat === 'rows' ? ticked(ROW_VAT_KEY) : left,
       wht: sumOf(whtGroups),
-      ret: retGroups ? sumOf(retGroups) : subtotal,
+      ret: retGroups ? sumOf(retGroups) : left,
       whtGroups, whtFixed: fixed,
       ...(retGroups ? { retGroups } : {}),
-    }
+    }, subtotal)
   }
 
+  const subtotal = grandTotal(columns, rows)
+  const everything = discGroups ? round2(subtotal - discountOn(subtotal).off) : subtotal
   const whtGroups = scopes.wht === 'rows' ? byRate(rowWhtRate) : undefined
   const retGroups = scopes.ret === 'rows' ? byRate(rowRetRate) : undefined
-  return {
+  return withDiscount({
     vat: scopes.vat === 'rows' ? ticked(ROW_VAT_KEY) : everything,
     wht: whtGroups ? sumOf(whtGroups) : everything,
     ret: retGroups ? sumOf(retGroups) : everything,
     ...(whtGroups ? { whtGroups } : {}),
     ...(retGroups ? { retGroups } : {}),
-  }
+  }, subtotal)
 }
 
 /** One line of the summary per rate, lowest first, each worked out and
@@ -327,6 +378,11 @@ export function whtLines(bases: TaxBases, documentRate?: number): RateLine[] {
 /** ค่าประกันงาน picked line by line: one line of the summary per rate. */
 export function retLines(bases: TaxBases): RateLine[] {
   return rateLines(bases.retGroups)
+}
+
+/** ส่วนลด picked line by line: one line of the summary per rate. */
+export function discLines(bases: TaxBases): RateLine[] {
+  return rateLines(bases.discGroups)
 }
 
 function rateLines(groups: WhtGroup[] | undefined, documentRate?: number): RateLine[] {
@@ -357,7 +413,7 @@ export function tickedRowCount(rows: ExpenseRow[], key: string): number {
 // per row, on just the rows ticked for each (`bases`).
 // Net = subtotal + VAT − withholding − retention.
 export interface TaxResult {
-  subtotal: number; vatAmount: number; whtAmount: number; retentionAmount: number
+  subtotal: number; discountAmount: number; vatAmount: number; whtAmount: number; retentionAmount: number
   netAfterTax: number        // what the items come to once their own taxes are applied
   vatOnNetAmount: number; whtOnNetAmount: number   // a second round, charged on that
   netTotal: number
@@ -380,7 +436,9 @@ export function taxSummary(
   const retentionAmount = !retentionRate ? 0
     : bases?.retGroups ? round2(retLines(bases).reduce((s, l) => s + l.amount, 0))
     : round2((bases?.ret ?? subtotal) * retentionRate / 100)
-  const netAfterTax = round2(subtotal + vatAmount - whtAmount - retentionAmount)
+  // ส่วนลด comes off before the taxes, which bases already worked out on what is left.
+  const discountAmount = bases?.discount ?? 0
+  const netAfterTax = round2(subtotal - discountAmount + vatAmount - whtAmount - retentionAmount)
   // A second round, charged on that figure instead of on the items — for a
   // document that passes on what has already been taxed once and is taxed
   // again as a whole. No document has it unless it asks for it, so this is 0
@@ -388,7 +446,7 @@ export function taxSummary(
   const vatOnNetAmount = onNet?.vat ? round2(netAfterTax * 0.07) : 0
   const whtOnNetAmount = onNet?.whtRate ? round2(netAfterTax * onNet.whtRate / 100) : 0
   const netTotal = round2(netAfterTax + vatOnNetAmount - whtOnNetAmount)
-  return { subtotal, vatAmount, whtAmount, retentionAmount, netAfterTax, vatOnNetAmount, whtOnNetAmount, netTotal }
+  return { subtotal, discountAmount, vatAmount, whtAmount, retentionAmount, netAfterTax, vatOnNetAmount, whtOnNetAmount, netTotal }
 }
 
 // ----- Printed pagination -----

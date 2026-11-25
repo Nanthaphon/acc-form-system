@@ -1,7 +1,7 @@
 import type { ExpenseHeader, ExpenseRow, FormColumn } from '../../types/schema'
 import { FEATURES } from '../../shared/features'
 import { formatMoney as money } from '../../shared/money'
-import { retLines, ROW_VAT_KEY, taxBases, taxHeader, taxSubtotal, taxSummary, tickedRowCount, whtInTable, whtLines, whtNettedInTable } from './calc'
+import { discLines, retLines, ROW_VAT_KEY, taxBases, taxHeader, taxSubtotal, taxSummary, tickedRowCount, whtInTable, whtLines, whtNettedInTable } from './calc'
 import type { TaxBases, TaxResult } from './calc'
 
 /** One line of the tax summary under the table. `minus`: taken off, printed as -amount. */
@@ -26,13 +26,22 @@ export interface DocumentSummary {
 
 // The figures under a document's table — what the printed sheet and the Excel
 // export both show, worked out in one place so the two can never disagree.
+/** The discount's lines of the summary: one for a document discount, one per
+ *  rate when each line has its own. */
+export function discountLines(header: ExpenseHeader, bases: TaxBases, tax: TaxResult): SummaryLine[] {
+  const d = header.discount
+  if (!d || !(tax.discountAmount > 0)) return []
+  if (d.scope === 'rows') return discLines(bases).map(l => ({ label: `ส่วนลด ${l.rate}% (ฐาน ${money(l.base)} · ${l.count} รายการ)`, amount: l.amount, minus: true }))
+  return [{ label: d.type === 'percent' ? `ส่วนลด ${d.value}%` : 'ส่วนลด', amount: tax.discountAmount, minus: true }]
+}
+
 export function documentSummary(cols: FormColumn[], given: ExpenseHeader, items: ExpenseRow[]): DocumentSummary {
   // Withholding worked out in the table's own columns is not taken off again below it.
   const header = taxHeader(cols, given)
   // Held back for now — see shared/features and the note in the form.
   const scopes = FEATURES.taxPerRow ? { vat: header.vatScope, wht: header.whtScope, ret: header.retentionScope } : {}
   const onNet = FEATURES.taxOnNet ? { vat: header.vatOnNet, whtRate: header.whtOnNetRate } : undefined
-  const bases = taxBases(cols, items, scopes)
+  const bases = taxBases(cols, items, scopes, header.discount)
   const tax = taxSummary(taxSubtotal(cols, items), header.vat, header.whtRate, header.retentionRate, bases, onNet)
   // Withholding the table worked out goes in the summary as one line, when there is a summary.
   const tableWht = whtInTable(cols) && tax.whtAmount > 0
@@ -44,11 +53,13 @@ export function documentSummary(cols: FormColumn[], given: ExpenseHeader, items:
   // Withholding the table took but its own total does not show (the total
   // column is the amount before it) is explained in the summary too — or the
   // sheet's รวมทั้งสิ้น and its amount in words would not agree.
-  const hasTax = !!header.vat || !!header.whtRate || !!header.retentionRate || (tableWht && !whtNettedInTable(cols))
+  const hasTax = !!header.vat || !!header.whtRate || !!header.retentionRate || tax.discountAmount > 0 || (tableWht && !whtNettedInTable(cols))
 
   const lines: SummaryLine[] = []
   if (hasTax) {
     lines.push({ label: 'ยอดรวม (ก่อนภาษี)', amount: tax.subtotal })
+    // ส่วนลด first: every tax below is worked out on what is left.
+    for (const l of discountLines(header, bases, tax)) lines.push(l)
     if (header.vat) lines.push({ label: `ภาษีมูลค่าเพิ่ม 7%${chargedOn(scopes.vat === 'rows', bases.vat, ROW_VAT_KEY)}`, amount: tax.vatAmount })
     if (tableWht) lines.push({ label: 'หัก ณ ที่จ่าย (ตามรายการ)', amount: tax.whtAmount, minus: true })
     if (header.whtRate && scopes.wht !== 'rows') lines.push({ label: `หัก ณ ที่จ่าย ${header.whtRate}%`, amount: tax.whtAmount, minus: true })

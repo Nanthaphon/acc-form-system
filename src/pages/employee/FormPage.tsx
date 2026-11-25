@@ -70,7 +70,7 @@ export default function FormPage() {
     const subtotal = taxSubtotal(settings.columns, items)
     // The saved totals follow what is actually charged — see shared/features.
     const tax = taxSummary(subtotal, header.vat, header.whtRate, header.retentionRate,
-      taxBases(settings.columns, items, FEATURES.taxPerRow ? { vat: header.vatScope, wht: header.whtScope, ret: header.retentionScope } : {}),
+      taxBases(settings.columns, items, FEATURES.taxPerRow ? { vat: header.vatScope, wht: header.whtScope, ret: header.retentionScope } : {}, header.discount),
       FEATURES.taxOnNet ? { vat: header.vatOnNet, whtRate: header.whtOnNetRate } : undefined)
     return {
       columnTotals: computeColumnTotals(settings.columns, items),
@@ -79,6 +79,7 @@ export default function FormPage() {
       vatAmount: tax.vatAmount,
       whtAmount: tax.whtAmount,
       retentionAmount: tax.retentionAmount,
+      ...(tax.discountAmount ? { discountAmount: tax.discountAmount } : {}),
       netTotal: tax.netTotal,
     }
   }
@@ -454,7 +455,7 @@ export default function FormPage() {
             />
           </div>
         )}
-        {!showPreview && <ExpenseClaimForm header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={company?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} />}
+        {!showPreview && <ExpenseClaimForm header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={company?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} allowDiscount={!!settings.allowDiscount} />}
         {!showPreview && (
           <AttachmentsField
             saved={attachments}

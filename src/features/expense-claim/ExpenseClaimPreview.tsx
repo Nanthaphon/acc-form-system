@@ -3,7 +3,7 @@ import { EXPENSE_CLAIM_DEFAULTS, formSignatureBlocks, seqColumnWidth, showSeqCol
 import type { SignatureBlock as SigBlock, DocSignature } from '../../types/schema'
 import { isTextCol } from '../../types/schema'
 import { computeRow, computeColumnTotals, grandTotal, paginateRows, printBodyMm, rowHasNumbers, rowHeightMm, rowLines, visibleColumns, printWidthsMm, retLines, whtLines, PRINT_TABLE_MM } from './calc'
-import { documentSummary } from './summary'
+import { discountLines, documentSummary } from './summary'
 import { bahtText } from '../../shared/bahttext'
 import { formatMoney as money } from '../../shared/money'
 import { formatDate, formatIsoDate } from '../../shared/date'
@@ -129,7 +129,7 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
     headLines: rowLines(widthWeights, vcols.map(c => c.label)),
     taxLines: hasTax
       // Withholding and ค่าประกันงาน picked line by line print a line per rate.
-      ? 2 + (header.vat ? 1 : 0) + (tableWht ? 1 : 0)
+      ? 2 + discountLines(header, bases, tax).length + (header.vat ? 1 : 0) + (tableWht ? 1 : 0)
         + (!header.retentionRate ? 0 : scopes.ret === 'rows' ? Math.max(1, retLines(bases).length) : 1)
         + (!header.whtRate ? 0 : scopes.wht === 'rows' ? Math.max(1, whtLines(bases, header.whtRate).length) : 1)
         + (taxedAgain ? 1 + (onNet?.vat ? 1 : 0) + (onNet?.whtRate ? 1 : 0) : 0)
