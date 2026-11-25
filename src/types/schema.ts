@@ -76,7 +76,6 @@ export function isActive(x: { active?: boolean }): boolean {
 }
 
 export interface FormSettings {
-  allowDiscount?: boolean      // ส่วนลด offered on this form (off unless the admin turns it on)
   formType: string; title: string; subject: string; attention: string; formCode: string
   categories: string[]; notes: string[]
   columns: FormColumn[]

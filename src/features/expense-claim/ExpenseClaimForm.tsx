@@ -31,7 +31,6 @@ interface Props {
   requesterTitle?: string     // section headings, editable per form (see sectionTitles)
   itemsTitle?: string
   showSeq?: boolean           // show the ลำดับ column (default true)
-  allowDiscount?: boolean     // the form offers ส่วนลด (FormSettings.allowDiscount)
   seqWidth?: number           // the ลำดับ column's printed width (mm), as the form sets it
 }
 
@@ -173,7 +172,7 @@ function fmt(n: number): string {
   return formatMoney(n)
 }
 
-export default function ExpenseClaimForm({ header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH, allowDiscount = false }: Props) {
+export default function ExpenseClaimForm({ header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH }: Props) {
   const cols = columns ?? EXPENSE_CLAIM_DEFAULT_COLUMNS
   const titles = sectionTitles({ requesterTitle, itemsTitle })
   const textSize = textPx(header.textSize)
@@ -581,8 +580,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
       {/* Taxes and the total — see TaxPanel */}
       {hasColumns && (
         <TaxPanel header={header} onHeaderChange={onHeaderChange} items={items} onItemsChange={onItemsChange}
-          cols={cols} tax={tax} bases={bases} taxedAgain={taxedAgain} whtInTable={inTable}
-          allowDiscount={allowDiscount || !!header.discount} />
+          cols={cols} tax={tax} bases={bases} taxedAgain={taxedAgain} whtInTable={inTable} />
       )}
     </div>
   )

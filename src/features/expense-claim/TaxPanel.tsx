@@ -92,7 +92,7 @@ function UnitPicker({ value, onChange }: { value: DocDiscount['type']; onChange:
   )
 }
 
-export default function TaxPanel({ header, onHeaderChange, items, onItemsChange, cols, tax, bases, taxedAgain, whtInTable = false, allowDiscount = false }: {
+export default function TaxPanel({ header, onHeaderChange, items, onItemsChange, cols, tax, bases, taxedAgain, whtInTable = false }: {
   header: ExpenseHeader
   onHeaderChange: (h: ExpenseHeader) => void
   items: ExpenseRow[]
@@ -104,8 +104,6 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
   /** The form works หัก ณ ที่จ่าย out in its own columns: its row here shows
    *  what the table took, with no switch of its own. */
   whtInTable?: boolean
-  /** The form offers ส่วนลด (or this document already has one). */
-  allowDiscount?: boolean
 }) {
   const disc = header.discount
   const setDisc = (patch: Partial<DocDiscount>) => onHeaderChange({ ...header, discount: { type: 'percent', value: 0, ...disc, ...patch } })
@@ -168,39 +166,37 @@ export default function TaxPanel({ header, onHeaderChange, items, onItemsChange,
   return (
     <div className="rounded-xl border border-stone-200 bg-stone-50 px-5 py-2">
       {/* ส่วนลด first: it comes off before any tax below is worked out. */}
-      {allowDiscount && (
-        <TaxRow
-          name="ส่วนลด"
-          on={!!disc}
-          onToggle={on => onHeaderChange({ ...header, discount: on ? { type: 'percent', value: 0 } : undefined })}
-          amount={<span className="text-brick-600">−{fmt(tax.discountAmount)}</span>}
-          below={disc?.scope === 'rows' && byRateHint('ส่วนลด', 'ส่วนลด', discLines(bases))}
-        >
-          {disc?.scope === 'rows' ? (
-            <span className="text-xs text-stone-500">อัตราเลือกในตาราง</span>
-          ) : (
-            <span className="flex items-center gap-1.5">
-              <input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.01"
-                aria-label={disc?.type === 'amount' ? 'ส่วนลด (บาท)' : 'ส่วนลด (%)'}
-                className={`${NUMBER_BOX} ${disc?.type === 'amount' ? '!w-28' : ''}`}
-                value={disc?.value || ''}
-                placeholder="0"
-                onChange={e => {
-                  const n = Number(e.target.value)
-                  const v = Number.isFinite(n) && n > 0 ? n : 0
-                  setDisc({ value: disc?.type === 'amount' ? v : Math.min(v, 100) })
-                }}
-              />
-              <UnitPicker value={disc?.type ?? 'percent'} onChange={type => setDisc({ type, value: 0 })} />
-            </span>
-          )}
-          {FEATURES.taxPerRow && <ScopePicker value={disc?.scope} onChange={v => setDisc({ scope: v })} label="ขอบเขตส่วนลด" />}
-        </TaxRow>
-      )}
+      <TaxRow
+        name="ส่วนลด"
+        on={!!disc}
+        onToggle={on => onHeaderChange({ ...header, discount: on ? { type: 'percent', value: 0 } : undefined })}
+        amount={<span className="text-brick-600">−{fmt(tax.discountAmount)}</span>}
+        below={disc?.scope === 'rows' && byRateHint('ส่วนลด', 'ส่วนลด', discLines(bases))}
+      >
+        {disc?.scope === 'rows' ? (
+          <span className="text-xs text-stone-500">อัตราเลือกในตาราง</span>
+        ) : (
+          <span className="flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              aria-label={disc?.type === 'amount' ? 'ส่วนลด (บาท)' : 'ส่วนลด (%)'}
+              className={`${NUMBER_BOX} ${disc?.type === 'amount' ? '!w-28' : ''}`}
+              value={disc?.value || ''}
+              placeholder="0"
+              onChange={e => {
+                const n = Number(e.target.value)
+                const v = Number.isFinite(n) && n > 0 ? n : 0
+                setDisc({ value: disc?.type === 'amount' ? v : Math.min(v, 100) })
+              }}
+            />
+            <UnitPicker value={disc?.type ?? 'percent'} onChange={type => setDisc({ type, value: 0 })} />
+          </span>
+        )}
+        {FEATURES.taxPerRow && <ScopePicker value={disc?.scope} onChange={v => setDisc({ scope: v })} label="ขอบเขตส่วนลด" />}
+      </TaxRow>
       <TaxRow
         name="ภาษีมูลค่าเพิ่ม 7%"
         on={!!header.vat}

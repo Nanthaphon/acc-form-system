@@ -14,23 +14,19 @@ const cols: FormColumn[] = [
 const base: ExpenseHeader = { subject: '', categories: [], companyId: 'globe', firstName: '', lastName: '', position: '', job: '' }
 const items: ExpenseRow[] = [{ detail: 'a', amount: 6000 }, { detail: 'b', amount: 4000 }]
 
-const show = (header: ExpenseHeader, allowDiscount = true, rows = items) => {
+const show = (header: ExpenseHeader, rows = items) => {
   const onHeaderChange = vi.fn(), onItemsChange = vi.fn()
-  render(<ExpenseClaimForm header={header} items={rows} columns={cols} allowDiscount={allowDiscount}
+  render(<ExpenseClaimForm header={header} items={rows} columns={cols}
     onHeaderChange={onHeaderChange} onItemsChange={onItemsChange} />)
   return { onHeaderChange, onItemsChange }
 }
 const discRow = () => screen.getByRole('switch', { name: 'ส่วนลด' }).closest('[data-tax-row]') as HTMLElement
 
 describe('ส่วนลด on the fill-in form', () => {
-  it('is offered only on a form the admin turned it on for', () => {
-    show(base, false)
-    expect(screen.queryByRole('switch', { name: 'ส่วนลด' })).toBeNull()
-  })
-
-  it('still shows on a document that has one, after the form stopped offering it', () => {
-    show({ ...base, discount: { type: 'percent', value: 10 } }, false)
-    expect(screen.getByRole('switch', { name: 'ส่วนลด' })).toHaveAttribute('aria-checked', 'true')
+  it('is on every form, off until switched on — like withholding and ค่าประกันงาน', () => {
+    show(base)
+    expect(screen.getByRole('switch', { name: 'ส่วนลด' })).toHaveAttribute('aria-checked', 'false')
+    expect(within(discRow()).getByText('ปิดอยู่')).toBeInTheDocument()
   })
 
   it('sits first, above VAT — it comes off before any tax', () => {
@@ -67,7 +63,7 @@ describe('ส่วนลด on the fill-in form', () => {
 })
 
 describe('ส่วนลด on the printed sheet', () => {
-  const settings: FormSettings = { ...EXPENSE_CLAIM_DEFAULTS, columns: cols, allowDiscount: true }
+  const settings: FormSettings = { ...EXPENSE_CLAIM_DEFAULTS, columns: cols }
   it('prints the discount above the taxes, and the net after it', () => {
     render(<ExpenseClaimPreview company={null} docNumber="X" settings={settings} header={{ ...base, discount: { type: 'percent', value: 10 }, vat: true }} items={items} />)
     expect(screen.getByText('ส่วนลด 10%')).toBeInTheDocument()
