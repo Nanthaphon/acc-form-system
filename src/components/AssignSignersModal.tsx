@@ -12,6 +12,7 @@ import SignerSelect from './SignerSelect'
 import OwnSignatureToggle from './OwnSignatureToggle'
 import { Spinner } from './Spinner'
 import { useAuth } from '../auth/AuthProvider'
+import { recallSigner, rememberSigners } from '../shared/lastSigners'
 import { ui } from './ui'
 
 interface Props {
@@ -52,10 +53,18 @@ export default function AssignSignersModal({ submission, settings, signers, curr
   // ticked when there is a signature to put on it — that is what most people
   // open this for.
   const [signMine, setSignMine] = useState(ownSigned || !!currentSignature)
-  // The other lines start with nobody — signed on paper unless someone is
-  // picked — apart from those already waiting on someone.
-  const [assign, setAssign] = useState<Record<string, string>>(() =>
-    Object.fromEntries(sigs.filter(x => x.status === 'pending').map(x => [x.blockId, x.assignedUid])))
+  // The other lines start as they are when someone is waiting on them; a line
+  // nobody has been asked for yet starts with whoever this person sent it to
+  // last time (lastSigners) — still someone who can sign, and never the requester.
+  const [assign, setAssign] = useState<Record<string, string>>(() => {
+    const start: Record<string, string> = Object.fromEntries(sigs.filter(x => x.status === 'pending').map(x => [x.blockId, x.assignedUid]))
+    for (const b of others) {
+      if (sigFor(b.id)) continue
+      const last = recallSigner(currentUid, submission.formType, b.id)
+      if (last && last !== submission.createdBy && signers.some(s => s.uid === last)) start[b.id] = last
+    }
+    return start
+  })
   const [busy, setBusy] = useState(false)
   const [rowBusy, setRowBusy] = useState<string | null>(null)
 
@@ -122,6 +131,8 @@ export default function AssignSignersModal({ submission, settings, signers, curr
       const listed = new Set(allBlocks.map(b => b.id))
       const strays = sigs.filter(x => x.status === 'pending' && !listed.has(x.blockId))
       await assignSigners(submission.id, [...assignments, ...strays])
+      // Next time these lines start with the same people (or paper) picked.
+      rememberSigners(currentUid, submission.formType, Object.fromEntries(open.map(b => [b.id, assign[b.id] ?? ''])))
       if (willSign) await signDocument(submission.id, ownBlock.id)
       // Only the people newly asked: someone already waiting was told the first time.
       const asked = open.filter(b => assign[b.id] && sigFor(b.id)?.assignedUid !== assign[b.id]).map(b => assign[b.id])

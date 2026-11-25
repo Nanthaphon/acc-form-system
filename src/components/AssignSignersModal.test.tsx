@@ -39,7 +39,7 @@ const pickHead = () => {
   fireEvent.click(screen.getByRole('button', { name: 'ไกรธัช จิระกรธนัน' }))
 }
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear() })
 
 describe('เซ็น / ส่งเซ็น', () => {
   it('emails only the person newly asked, after the sending, and says so', async () => {
@@ -95,7 +95,7 @@ describe('เซ็น / ส่งเซ็น', () => {
     expect(vi.mocked(assignSigners).mock.calls[0][1]).toEqual([])
   })
 
-  it('starts every other line with nobody — for pen — even after sending one out before', async () => {
+  it('starts the first time with nobody — for pen — and next time with whoever was picked last', async () => {
     const first = show([mine('signed')])
     expect(screen.getByRole('textbox', { name: 'ผู้เซ็นช่อง ผู้ตรวจสอบ' })).toHaveValue('')
     expect(screen.getByText('เซ็นบนกระดาษ')).toBeInTheDocument()
@@ -104,6 +104,23 @@ describe('เซ็น / ส่งเซ็น', () => {
     fireEvent.click(screen.getByRole('button', { name: /ส่งให้ 1 คนเซ็น/ }))
     await waitFor(() => expect(assignSigners).toHaveBeenCalled())
     first.unmount()
+    // The next document: the same person, already picked — no search again.
+    show()
+    expect(screen.getByRole('textbox', { name: 'ผู้เซ็นช่อง ผู้ตรวจสอบ' })).toHaveValue('ไกรธัช จิระกรธนัน')
+  })
+
+  it('never starts a line with someone who has signed it, or is waiting on it', () => {
+    localStorage.setItem('lastSigners:u1', JSON.stringify({ '*:checker': 'boss' }))
+    show([mine('signed'), { blockId: 'checker', blockLabel: 'ผู้ตรวจสอบ', assignedUid: 'boss', assignedName: 'ไกรธัช จิระกรธนัน', status: 'signed', signedAt: 1 }])
+    expect(screen.queryByRole('textbox', { name: 'ผู้เซ็นช่อง ผู้ตรวจสอบ' })).toBeNull()
+  })
+
+  it('never starts a line with the requester, nor with someone no longer on the list', () => {
+    localStorage.setItem('lastSigners:u1', JSON.stringify({ '*:checker': 'u1' }))
+    const a = show()
+    expect(screen.getByRole('textbox', { name: 'ผู้เซ็นช่อง ผู้ตรวจสอบ' })).toHaveValue('')
+    a.unmount()
+    localStorage.setItem('lastSigners:u1', JSON.stringify({ '*:checker': 'gone' }))
     show()
     expect(screen.getByRole('textbox', { name: 'ผู้เซ็นช่อง ผู้ตรวจสอบ' })).toHaveValue('')
   })
