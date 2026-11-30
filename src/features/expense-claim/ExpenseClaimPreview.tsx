@@ -10,6 +10,7 @@ import { formatDate, formatIsoDate } from '../../shared/date'
 import { parseTemplate, formatTemplateValue, blankFor, autoValue } from '../../shared/bodyTemplate'
 import type { AutoValues } from '../../shared/bodyTemplate'
 import { textSizeScale } from '../../shared/textSize'
+import FitToWidth from '../../components/FitToWidth'
 
 interface Props { company: Company | null; header: ExpenseHeader; items: ExpenseRow[]; docNumber: string; settings?: FormSettings; signatures?: DocSignature[]; voided?: boolean; replacedBy?: string | null
   /** When the document was made — printed beside the form code. Left out, no date is printed. */
@@ -148,7 +149,9 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
   const multiPage = totalPages > 1
 
   return (
-    <div id="print-area" style={{ fontFamily: "'Sarabun', serif" }} className="mx-auto max-w-3xl space-y-6 text-black print:space-y-0">
+    // Laid out at the sheet's own width and scaled to fit a narrower screen (a phone).
+    <FitToWidth width={768}>
+    <div id="print-area" style={{ fontFamily: "'Sarabun', serif" }} className="w-full space-y-6 text-black print:space-y-0">
       {pages.map((page, pageIdx) => {
         const rowIdxs = page.rows
         const isLast = pageIdx === totalPages - 1
@@ -345,5 +348,6 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
         )
       })}
     </div>
+    </FitToWidth>
   )
 }

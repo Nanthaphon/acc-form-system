@@ -136,7 +136,7 @@ export default function SubmissionPreviewPage() {
       {myLines.length > 0 && (
         <div className="no-print mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-clay-200 bg-clay-50 px-4 py-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-clay-600 text-white"><Signature size={18} /></span>
-          <span className="min-w-0 flex-1 text-sm font-medium text-clay-800">เอกสารนี้รอคุณเซ็น</span>
+          <span className="min-w-[9rem] flex-1 text-sm font-medium text-clay-800">เอกสารนี้รอคุณเซ็น</span>
           {profile?.signatureImage
             ? myLines.map(l => (
                 <button key={l.blockId} type="button" disabled={!!signing} onClick={() => onSign(l.blockId, l.blockLabel)} className={ui.btnPrimary}>

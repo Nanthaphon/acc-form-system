@@ -10,7 +10,7 @@
   #print-area, #print-area * { visibility: visible; }
   /* Full page width with no centring margin: the screen layout's max-width /
      mx-auto would otherwise leave the sheet ~7mm left of centre on A4. */
-  #print-area { position: absolute; left: 0; top: 0; width: 100%; max-width: none !important; margin: 0 !important; }
+  #print-area { position: absolute; left: 0; top: 0; width: 100% !important; max-width: none !important; margin: 0 !important; zoom: 1 !important; }
   /* Put the white space back inside the page instead. A margin that follows a
      forced page break is kept, so every sheet gets it, not only the first. */
   /* Each sheet fills its A4 page: 297mm − 2 × 10mm margin, less 1mm so
@@ -19,6 +19,8 @@
      millimetre inside it. */
   #print-area .doc-page { margin: 10mm !important; padding: 0 !important; min-height: 276mm; }
   .no-print { display: none !important; }
+  /* The sheet scaled down to fit a phone screen prints at its own size. */
+  .fit-width { zoom: 1 !important; width: auto !important; }
   /* Each sheet starts on a fresh printed page (page 2 and onward). */
   .doc-page + .doc-page { break-before: page; }
 }

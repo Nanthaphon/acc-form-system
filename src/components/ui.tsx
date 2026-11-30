@@ -11,7 +11,7 @@ import { ArrowLeft } from 'lucide-react'
 // palette in one place, without touching a class name anywhere else.
 export const ui = {
   // surfaces
-  card: 'rounded-2xl border border-stone-200/60 bg-white p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_20px_50px_-28px_rgba(22,32,36,0.20)]',
+  card: 'rounded-2xl border border-stone-200/60 bg-white p-4 sm:p-6 shadow-[0_2px_8px_rgba(0,0,0,0.04),0_20px_50px_-28px_rgba(22,32,36,0.20)]',
   cardTitle: 'text-[15px] font-semibold text-stone-900',
   hint: 'text-xs text-stone-500',
   // form fields
@@ -59,11 +59,11 @@ export function PageHeader({ icon, title, subtitle, onBack, actions }: {
         </button>
       )}
       {icon && <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-clay-500 to-clay-700 text-white shadow-[0_6px_16px_-6px_rgba(30,78,140,0.6)]">{icon}</div>}
-      <div className="min-w-0">
-        <h1 className="truncate text-xl font-semibold text-stone-900">{title}</h1>
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">{title}</h1>
         {subtitle && <p className="truncate text-sm text-stone-500">{subtitle}</p>}
       </div>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">{actions}</div>}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
   BookOpen, ChevronDown, FileText, Headset, History, Inbox, KeyRound, ListChecks, LogOut, Megaphone,
-  PanelLeftClose, PanelLeftOpen, Printer, Tags, Users,
+  Menu, PanelLeftClose, PanelLeftOpen, Printer, Tags, Users, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { logout } from '../data/auth'
@@ -33,6 +33,20 @@ function initials(first?: string, last?: string): string {
   return [first, last].map(n => (n ?? '').trim().charAt(0)).join('') || '?'
 }
 
+// Below Tailwind's md (768px) the layout is the phone's.
+function useIsPhone(): boolean {
+  const query = '(max-width: 767.98px)'
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia?.(query)
+    if (!mq) return
+    const on = () => setPhone(mq.matches)
+    mq.addEventListener?.('change', on)
+    return () => mq.removeEventListener?.('change', on)
+  }, [])
+  return phone
+}
+
 export default function Layout() {
   const { profile } = useAuth()
   const toSign = usePendingSignCount(profile?.uid)
@@ -42,12 +56,19 @@ export default function Layout() {
   const isAdmin = profile?.role === 'admin'
   const support = useSupportUnread(profile?.uid, isAdmin)
   const { pathname } = useLocation()
-  const [collapsed, setCollapsed] = useState(() => {
+  const [collapsedPref, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1' } catch { return false }
   })
+  // On a phone the menu is a drawer that slides in over the page, opened from
+  // the bar at the top; it closes again on the way to another page.
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => { setDrawerOpen(false) }, [pathname])
+  const isPhone = useIsPhone()
+  // The icon-only sidebar is a desk habit: the phone's drawer is always full width.
+  const collapsed = collapsedPref && !isPhone
   useEffect(() => {
-    try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0') } catch { /* storage can be blocked */ }
-  }, [collapsed])
+    try { localStorage.setItem(COLLAPSED_KEY, collapsedPref ? '1' : '0') } catch { /* storage can be blocked */ }
+  }, [collapsedPref])
   // The admin menus fold away under their heading; remembered like the sidebar.
   const [adminClosed, setAdminClosed] = useState(() => {
     try { return localStorage.getItem(ADMIN_CLOSED_KEY) === '1' } catch { return false }
@@ -117,7 +138,19 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen bg-sand-50">
-      <aside className={`sticky top-0 flex h-screen shrink-0 flex-col bg-clay-900 pb-4 text-clay-100 transition-[width] duration-200 ${collapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'}`}>
+      {/* Phone: a bar across the top with the menu button; the sidebar becomes a drawer. */}
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-clay-900 px-3 text-white md:hidden">
+        <button type="button" onClick={() => setDrawerOpen(true)} aria-label="เปิดเมนู" className={`${iconBtn} relative h-10 w-10`}>
+          <Menu size={20} />
+          {(!!toSign || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-clay-900" />}
+        </button>
+        <img src="/logo.webp" alt="" className="h-7 w-7 object-contain" />
+        <span className="text-base font-semibold">Acc Documents</span>
+      </header>
+      {drawerOpen && <div aria-hidden onClick={() => setDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/40 md:hidden" />}
+      <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-clay-900 pb-4 text-clay-100 transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
+        drawerOpen ? 'translate-x-0' : '-translate-x-full'
+      } ${collapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'}`}>
         <div className={`flex items-center gap-2.5 py-5 text-base font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-5'}`}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center">
             <img src="/logo.webp" alt="" className="h-full w-full object-contain" />
@@ -125,12 +158,12 @@ export default function Layout() {
           {!collapsed && <span className="min-w-0 flex-1 truncate">Acc Documents</span>}
           <button
             type="button"
-            onClick={() => setCollapsed(c => !c)}
-            title={collapsed ? 'ขยายแถบเมนู' : 'หุบแถบเมนู'}
-            aria-label={collapsed ? 'ขยายแถบเมนู' : 'หุบแถบเมนู'}
+            onClick={() => (isPhone ? setDrawerOpen(false) : setCollapsed(c => !c))}
+            title={isPhone ? 'ปิดเมนู' : collapsed ? 'ขยายแถบเมนู' : 'หุบแถบเมนู'}
+            aria-label={isPhone ? 'ปิดเมนู' : collapsed ? 'ขยายแถบเมนู' : 'หุบแถบเมนู'}
             className={iconBtn}
           >
-            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            {isPhone ? <X size={18} /> : collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
         </div>
 
@@ -187,7 +220,7 @@ export default function Layout() {
       </aside>
       {/* bottom padding: the chat button floats over the page's last line */}
       {/* A soft navy wash behind the top of every page, fading into the page grey. */}
-      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#E6EDF7_0px,#F7F9FA_260px)] p-6 pb-24 md:p-8 md:pb-24">
+      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#E6EDF7_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
         <Outlet />
       </main>
       {/* Not on the inbox itself, where admins already answer — the button would sit over its reply box. */}
