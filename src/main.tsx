@@ -24,8 +24,7 @@ import ImportCsvPage from './pages/admin/ImportCsvPage'
 import PrintHistoryPage from './pages/admin/PrintHistoryPage'
 import FormSettingsPage from './pages/admin/FormSettingsPage'
 import SignInboxPage from './pages/SignInboxPage'
-import AccessGroupsPage from './pages/admin/AccessGroupsPage'
-import FieldOptionsPage from './pages/admin/FieldOptionsPage'
+import SettingsPage from './pages/admin/SettingsPage'
 import ManualPage from './pages/ManualPage'
 import AnnouncementsPage from './pages/AnnouncementsPage'
 import SupportInboxPage from './pages/admin/SupportInboxPage'
@@ -53,8 +52,10 @@ const router = createBrowserRouter([
       { path: 'admin/employees/:uid/edit', element: <RequireAdmin><EditEmployeePage /></RequireAdmin> },
       { path: 'admin/import', element: <RequireAdmin><ImportCsvPage /></RequireAdmin> },
       { path: 'admin/prints', element: <RequireAdmin><PrintHistoryPage /></RequireAdmin> },
-      { path: 'admin/access-groups', element: <RequireAdmin><AccessGroupsPage /></RequireAdmin> },
-      { path: 'admin/field-options', element: <RequireAdmin><FieldOptionsPage /></RequireAdmin> },
+      { path: 'admin/settings', element: <RequireAdmin><SettingsPage /></RequireAdmin> },
+      // The two settings pages are tabs of ตั้งค่า now; old links still land on them.
+      { path: 'admin/access-groups', element: <Navigate to="/admin/settings?tab=access" replace /> },
+      { path: 'admin/field-options', element: <Navigate to="/admin/settings?tab=fields" replace /> },
       { path: 'admin/support', element: <RequireAdmin><SupportInboxPage /></RequireAdmin> },
       { path: 'admin/form-settings', element: <RequireAdmin><FormSettingsPage /></RequireAdmin> },
       { path: '*', element: <Navigate to="/" replace /> },

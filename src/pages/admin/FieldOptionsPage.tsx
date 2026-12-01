@@ -28,7 +28,8 @@ const ROW_ACTIONS = 'flex shrink-0 items-center gap-1 opacity-0 transition-opaci
 const ICON_BTN = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900'
 const BOX = 'min-w-0 flex-1 rounded-lg border border-clay-600 bg-white px-3 py-1.5 text-sm text-stone-900 outline-none ring-2 ring-clay-600/15'
 
-export default function FieldOptionsPage() {
+/** `embedded`: a tab of ตั้งค่า (SettingsPage), which carries the page's title. */
+export default function FieldOptionsPage({ embedded = false }: { embedded?: boolean }) {
   const nav = useNavigate()
   const [options, setOptions] = useState<FieldOption[]>([])
   const [usage, setUsage] = useState<Usage>(NO_USAGE)
@@ -107,12 +108,14 @@ export default function FieldOptionsPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader
-        onBack={() => nav('/')}
-        icon={<ListChecks size={20} />}
-        title="Custom Field"
-        subtitle="ตัวเลือกที่ขึ้นให้กดเลือกตอนกรอกข้อมูลพนักงาน · พิมพ์ค่าอื่นเองได้เสมอ"
-      />
+      {!embedded && (
+        <PageHeader
+          onBack={() => nav('/')}
+          icon={<ListChecks size={20} />}
+          title="Custom Field"
+          subtitle="ตัวเลือกที่ขึ้นให้กดเลือกตอนกรอกข้อมูลพนักงาน · พิมพ์ค่าอื่นเองได้เสมอ"
+        />
+      )}
 
       {missing ? (
         <div className="flex gap-3 rounded-2xl border border-ochre-200 bg-ochre-50 p-5 text-sm text-ochre-700">

@@ -9,7 +9,8 @@ import { PageHeader, ui } from '../../components/ui'
 import type { AccessGroup } from '../../types/schema'
 import { listAccessGroups, createAccessGroup, renameAccessGroup, deleteAccessGroup, accessGroupUsage } from '../../data/accessGroups'
 
-export default function AccessGroupsPage() {
+/** `embedded`: a tab of ตั้งค่า (SettingsPage), which carries the page's title. */
+export default function AccessGroupsPage({ embedded = false }: { embedded?: boolean }) {
   const nav = useNavigate()
   const [groups, setGroups] = useState<AccessGroup[]>([])
   const [loading, setLoading] = useState(true)
@@ -44,21 +45,29 @@ export default function AccessGroupsPage() {
 
   return (
     <div className="max-w-2xl">
-      <PageHeader
-        onBack={() => nav('/')}
-        icon={<Tags size={20} />}
-        title="จัดการสิทธิ์เข้าถึงฟอร์ม"
-        subtitle={loading ? 'กำลังโหลด...' : `ทั้งหมด ${groups.length} กลุ่ม`}
-        actions={
-          <button onClick={onAdd} className={ui.btnPrimary}>
-            <Plus size={16} /> เพิ่มกลุ่ม
-          </button>
-        }
-      />
-
-      <p className="mb-4 text-sm text-stone-500">
-        กลุ่มใช้กำหนดว่าฟอร์มไหนให้พนักงานกลุ่มใดเห็น · เพิ่มกลุ่มที่นี่แล้วจะเลือกได้ในข้อมูลพนักงานและหน้าแก้ไขฟอร์ม
-      </p>
+      {embedded ? (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <span className="text-sm text-stone-500">{loading ? 'กำลังโหลด...' : `ทั้งหมด ${groups.length} กลุ่ม`}</span>
+          <button onClick={onAdd} className={ui.btnPrimary}><Plus size={16} /> เพิ่มกลุ่ม</button>
+        </div>
+      ) : (
+        <>
+          <PageHeader
+            onBack={() => nav('/')}
+            icon={<Tags size={20} />}
+            title="จัดการสิทธิ์เข้าถึงฟอร์ม"
+            subtitle={loading ? 'กำลังโหลด...' : `ทั้งหมด ${groups.length} กลุ่ม`}
+            actions={
+              <button onClick={onAdd} className={ui.btnPrimary}>
+                <Plus size={16} /> เพิ่มกลุ่ม
+              </button>
+            }
+          />
+          <p className="mb-4 text-sm text-stone-500">
+            กลุ่มใช้กำหนดว่าฟอร์มไหนให้พนักงานกลุ่มใดเห็น · เพิ่มกลุ่มที่นี่แล้วจะเลือกได้ในข้อมูลพนักงานและหน้าแก้ไขฟอร์ม
+          </p>
+        </>
+      )}
 
       <div className={ui.tableWrap}>
         <table className={ui.table}>

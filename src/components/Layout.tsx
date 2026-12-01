@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
-  BookOpen, ChevronDown, FileText, Headset, History, Inbox, KeyRound, ListChecks, LogOut, Megaphone,
-  Menu, PanelLeftClose, PanelLeftOpen, Printer, Tags, Users, X,
+  BookOpen, ChevronDown, FileText, Headset, History, Inbox, KeyRound, LogOut, Megaphone,
+  Menu, PanelLeftClose, Settings, PanelLeftOpen, Printer, Users, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { logout } from '../data/auth'
@@ -92,8 +92,7 @@ export default function Layout() {
     { to: '/admin/employees', icon: Users, label: 'ข้อมูลพนักงาน' },
     { to: '/admin/prints', icon: Printer, label: 'ประวัติพิมพ์ทั้งหมดในระบบ' },
     { to: '/admin/support', icon: Headset, label: 'รับเรื่องแจ้งปัญหา', count: support.inbox, countLabel: `รอตอบ ${support.inbox} เรื่อง` },
-    { to: '/admin/access-groups', icon: Tags, label: 'จัดการสิทธิ์เข้าถึงฟอร์ม' },
-    { to: '/admin/field-options', icon: ListChecks, label: 'Custom Field' },
+    { to: '/admin/settings', icon: Settings, label: 'ตั้งค่า' },
   ] : []
   const help: NavItem[] = [
     { to: '/manual', icon: BookOpen, label: 'คู่มือการใช้งาน' },
