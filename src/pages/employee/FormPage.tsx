@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useGoBack } from '../../shared/useGoBack'
 import SelectMenu from '../../components/SelectMenu'
+import { addNewDoc } from '../../shared/newDocs'
 import { Ban, Check, Eye, FilePen, History, Lock, Pencil, Printer, Save } from 'lucide-react'
 import { PageHeader, ui } from '../../components/ui'
 import { useAuth } from '../../auth/AuthProvider'
@@ -280,6 +281,7 @@ export default function FormPage() {
           // document put right rather than two claims.
         }, settings.formCode || '', editor, revising ? reviseDocNumber(revising.docNumber) : undefined)
         subId = created.id
+        addNewDoc(profile!.uid, created.id)   // counted on the ประวัติ menu until the history is opened
         settleDraft()
         setSavedId(created.id); setDocNumber(created.docNumber); setCreatedAt(created.createdAt || Date.now())
       }

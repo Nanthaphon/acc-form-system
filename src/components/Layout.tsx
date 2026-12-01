@@ -13,6 +13,7 @@ import NavCountBadge from './NavCountBadge'
 import { useUnreadAnnouncement } from '../shared/useUnreadAnnouncement'
 import { useSupportUnread } from '../shared/useSupportUnread'
 import SupportChatButton from './support/SupportChatButton'
+import { useNewDocCount } from '../shared/newDocs'
 
 // Collapsing is a per-person habit, so it is remembered in this browser.
 const COLLAPSED_KEY = 'sidebar:collapsed'
@@ -50,6 +51,7 @@ function useIsPhone(): boolean {
 export default function Layout() {
   const { profile } = useAuth()
   const toSign = usePendingSignCount(profile?.uid)
+  const newDocs = useNewDocCount(profile?.uid)
   // A change nobody has read yet is marked, rather than counted: there is
   // one thing to go and look at, not a number of them.
   const unreadNews = useUnreadAnnouncement()
@@ -83,7 +85,7 @@ export default function Layout() {
   const work: NavItem[] = [
     { to: '/', icon: FileText, label: 'แบบฟอร์มเบิกจ่าย', end: true },
     // An admin has two history menus — their own documents and everyone's.
-    { to: '/history', icon: History, label: isAdmin ? 'ประวัติของผู้ดูแลระบบ' : 'ประวัติ' },
+    { to: '/history', icon: History, label: isAdmin ? 'ประวัติของผู้ดูแลระบบ' : 'ประวัติ', count: newDocs, countLabel: `เอกสารใหม่ ${newDocs} ฉบับ` },
     { to: '/sign', icon: Inbox, label: 'ฟอร์มเอกสารรอเซ็น', count: toSign },
   ]
   const admin: NavItem[] = isAdmin ? [
@@ -142,7 +144,7 @@ export default function Layout() {
       <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-clay-900 px-3 text-white md:hidden">
         <button type="button" onClick={() => setDrawerOpen(true)} aria-label="เปิดเมนู" className={`${iconBtn} relative h-10 w-10`}>
           <Menu size={20} />
-          {(!!toSign || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-clay-900" />}
+          {(!!toSign || !!newDocs || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-clay-900" />}
         </button>
         <img src="/logo.webp" alt="" className="h-7 w-7 object-contain" />
         <span className="text-base font-semibold">Acc Documents</span>

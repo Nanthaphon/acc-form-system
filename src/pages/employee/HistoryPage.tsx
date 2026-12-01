@@ -33,6 +33,7 @@ import ColumnPicker from '../../components/ColumnPicker'
 import type { PickableColumn } from '../../components/ColumnPicker'
 import { useHiddenColumns } from '../../shared/useHiddenColumns'
 import { useLiveSubmissions } from '../../shared/liveSubmissions'
+import { clearNewDocs, readNewDocs } from '../../shared/newDocs'
 
 interface Column extends PickableColumn {
   thCls?: string
@@ -58,6 +59,9 @@ export default function HistoryPage() {
   function load() { if (profile) listMySubmissions(profile.uid).then(r => { setRows(remember(mineKey, r)); setLoading(false) }).catch(() => setLoading(false)) }
   // An approver signs: the status here changes without a refresh.
   useLiveSubmissions(load)
+  // Saved since the history was last opened: marked ใหม่ here, and opening it clears the menu's count.
+  const [fresh] = useState(() => new Set(readNewDocs(profile?.uid ?? '')))
+  useEffect(() => { clearNewDocs(profile?.uid ?? '') }, [profile?.uid])
   useEffect(() => { load(); getVersionCounts().then(setVcounts) }, [profile])
   useEffect(() => { listForms().then(setForms); listSigners().then(setSigners); listGroups().then(setGroups) }, [])
 
@@ -102,7 +106,10 @@ export default function HistoryPage() {
       // The form's name over the number, as on ประวัติการพิมพ์ทั้งหมด.
       cell: r => (
         <div className="min-w-0">
-          <div className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</div>
+          <div className="flex items-center gap-2">
+            <span className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</span>
+            {fresh.has(r.id) && <span className="rounded bg-clay-600 px-1.5 py-0.5 text-[10px] font-medium text-white">ใหม่</span>}
+          </div>
           <div className="mt-0.5 font-mono text-[12px] text-stone-500"><DocNumberCell sub={r} /></div>
         </div>
       ),
