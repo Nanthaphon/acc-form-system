@@ -6,6 +6,7 @@ import { BookOpen, Info, LogIn } from 'lucide-react'
 import { loginWithEmployeeId } from '../data/auth'
 import { Spinner } from '../components/Spinner'
 import { EMPLOYEE_MANUAL } from '../shared/manual'
+import { FEATURES } from '../shared/features'
 
 const inputCls = 'w-full rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-clay-500 focus:outline-none focus:ring-2 focus:ring-clay-100 disabled:bg-stone-50'
 
@@ -86,15 +87,17 @@ export default function LoginPage() {
           <span>เข้าครั้งแรก ใช้รหัสพนักงานเป็นทั้งชื่อผู้ใช้และรหัสผ่าน แล้วระบบจะให้ตั้งรหัสใหม่</span>
         </p>
 
-        {/* First day: the manual is reachable before signing in, too. */}
-        <a
-          href={EMPLOYEE_MANUAL.pdf}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-5 flex items-center justify-center gap-1.5 text-sm text-clay-700 hover:underline"
-        >
-          <BookOpen size={15} /> คู่มือการใช้งาน (PDF)
-        </a>
+        {/* First day: the manual is reachable before signing in, too (while it is up to date). */}
+        {FEATURES.manual && (
+          <a
+            href={EMPLOYEE_MANUAL.pdf}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-5 flex items-center justify-center gap-1.5 text-sm text-clay-700 hover:underline"
+          >
+            <BookOpen size={15} /> คู่มือการใช้งาน (PDF)
+          </a>
+        )}
       </div>
     </div>
   )

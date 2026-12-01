@@ -40,9 +40,10 @@ describe('sidebar', () => {
 })
 
 describe('manual menu', () => {
-  it('everyone gets the manual in the sidebar', () => {
+  // FEATURES.manual: off while the manuals' screenshots are out of date.
+  it('keeps the manual off the sidebar while it is switched off', () => {
     show('employee')
-    expect(screen.getByRole('link', { name: /คู่มือการใช้งาน/ })).toHaveAttribute('href', '/manual')
+    expect(screen.queryByRole('link', { name: /คู่มือการใช้งาน/ })).toBeNull()
   })
 })
 

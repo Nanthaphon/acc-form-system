@@ -14,6 +14,7 @@ import { useUnreadAnnouncement } from '../shared/useUnreadAnnouncement'
 import { useSupportUnread } from '../shared/useSupportUnread'
 import SupportChatButton from './support/SupportChatButton'
 import { useNewDocCount } from '../shared/newDocs'
+import { FEATURES } from '../shared/features'
 
 // Collapsing is a per-person habit, so it is remembered in this browser.
 const COLLAPSED_KEY = 'sidebar:collapsed'
@@ -95,7 +96,7 @@ export default function Layout() {
     { to: '/admin/settings', icon: Settings, label: 'ตั้งค่า' },
   ] : []
   const help: NavItem[] = [
-    { to: '/manual', icon: BookOpen, label: 'คู่มือการใช้งาน' },
+    ...(FEATURES.manual ? [{ to: '/manual', icon: BookOpen, label: 'คู่มือการใช้งาน' }] : []),
     { to: '/announcements', icon: Megaphone, label: 'ประกาศ', dot: unreadNews },
   ]
   // Folded away, but never while one of its pages is open.

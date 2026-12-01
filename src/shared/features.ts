@@ -16,4 +16,7 @@ export const FEATURES = {
   // from the form's template (ดาวน์โหลดเทมเพลต / นำเข้าไฟล์). Off: the table
   // is typed line by line, as before. Live since 2026-12-01.
   rowImport: true,
+  // The user manuals (คู่มือการใช้งาน): taken off the menu and the sign-in page
+  // while their screenshots are out of date. On again once they are redone.
+  manual: false,
 }
