@@ -457,7 +457,7 @@ export default function FormPage() {
             />
           </div>
         )}
-        {!showPreview && <ExpenseClaimForm header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={company?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} />}
+        {!showPreview && <ExpenseClaimForm formName={settings.name || settings.title} header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={company?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} />}
         {!showPreview && (
           <AttachmentsField
             saved={attachments}

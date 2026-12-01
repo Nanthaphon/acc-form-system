@@ -1,5 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ALargeSmall, Link2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ALargeSmall, FileDown, FileUp, Link2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import Papa from 'papaparse'
+import ImportRowsModal from './ImportRowsModal'
+import { importRows, isBlankRow, isBlock, parseClipboard } from './rowImport'
+import type { ImportResult } from './rowImport'
+import { loadChunk } from '../../shared/loadChunk'
+import { saveFile } from '../../shared/saveFile'
+import { uiAlert } from '../../components/dialog/dialogService'
+import { ui } from '../../components/ui'
 import type { ExpenseHeader, ExpenseRow, FormColumn, HeaderField } from '../../types/schema'
 import { emptyRow, EXPENSE_CLAIM_DEFAULT_COLUMNS, isTextCol, sectionTitles, SEQ_COLUMN_WIDTH } from '../../types/schema'
 import { computeRow, computeColumnTotals, isRowTicked, rowHasNumbers, round2, lineTaxBase, tableWht, taxBases, taxSubtotal, taxSummary, whtBaseColumn, whtInTable, visibleColumns, fillTableLayout, rowWhtRate, rowRetRate, ACTION_COL_PX, TICK_COL_PX, DISC_COL_PX, WHT_PRESETS, RET_PRESETS, ROW_VAT_KEY, ROW_WHT_KEY, ROW_WHT_RATE_KEY, ROW_RET_RATE_KEY, ROW_DISC_RATE_KEY, ROW_DISC_AMT_KEY, DISC_PRESETS, rowDiscRate, rowDiscAmount, lineDiscount, TICK, UNTICK } from './calc'
@@ -18,6 +26,8 @@ import SelectMenu from '../../components/SelectMenu'
 import { textPx, textSizeScale, DEFAULT_TEXT_PX, MAX_TEXT_PX, MIN_TEXT_PX } from '../../shared/textSize'
 
 interface Props {
+  /** The form's name — what its Excel template is called. */
+  formName?: string
   header: ExpenseHeader
   items: ExpenseRow[]
   onHeaderChange: (h: ExpenseHeader) => void
@@ -172,7 +182,7 @@ function fmt(n: number): string {
   return formatMoney(n)
 }
 
-export default function ExpenseClaimForm({ header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH }: Props) {
+export default function ExpenseClaimForm({ formName = '', header, items, onHeaderChange, onItemsChange, columns, categories, headerFields, introText, bodyText, companyName, requesterTitle, itemsTitle, showSeq = true, seqWidth = SEQ_COLUMN_WIDTH }: Props) {
   const cols = columns ?? EXPENSE_CLAIM_DEFAULT_COLUMNS
   const titles = sectionTitles({ requesterTitle, itemsTitle })
   const textSize = textPx(header.textSize)
@@ -281,6 +291,45 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
 
   const categoryOptions = categories ?? CATEGORIES
 
+  // ----- Lines from Excel (FEATURES.rowImport) -----
+  // A block pasted into the table, or a filled-in template, is shown first
+  // (ImportRowsModal) and goes into the table only when confirmed.
+  const [importing, setImporting] = useState<ImportResult | null>(null)
+  const fileBox = useRef<HTMLInputElement>(null)
+  const typedRows = items.filter(r => !isBlankRow(cols, r))
+  function onTablePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    if (!FEATURES.rowImport) return
+    const text = e.clipboardData.getData('text/plain')
+    if (!isBlock(text)) return            // one cell: pasted as usual
+    e.preventDefault()
+    const at = (e.target as HTMLElement).closest<HTMLElement>('[data-col]')
+    setImporting(importRows(cols, parseClipboard(text), at ? Number(at.dataset.col) : 0))
+  }
+  async function onFile(file: File | undefined) {
+    if (!file) return
+    try {
+      const grid = /\.xlsx$/i.test(file.name)
+        ? await (await loadChunk(() => import('../../shared/xlsx'))).readSheet(file)
+        : (Papa.parse<string[]>(await file.text(), { skipEmptyLines: false }).data)
+      setImporting(importRows(cols, grid))
+    } catch (err) {
+      uiAlert(`อ่านไฟล์ไม่สำเร็จ: ${(err as Error).message}`, { title: 'นำเข้าไฟล์ไม่สำเร็จ' })
+    }
+  }
+  async function downloadTemplate() {
+    try {
+      const t = await loadChunk(() => import('./rowTemplate'))
+      const { XLSX_MIME } = await loadChunk(() => import('../../shared/xlsxWrite'))
+      saveFile(await t.buildTemplateXlsx(cols), t.templateFileName(formName), XLSX_MIME)
+    } catch (err) {
+      uiAlert(`สร้างเทมเพลตไม่สำเร็จ: ${(err as Error).message}`)
+    }
+  }
+  function putRows(rows: ExpenseRow[], mode: 'replace' | 'append') {
+    onItemsChange(mode === 'replace' ? rows : [...typedRows, ...rows])
+    setImporting(null)
+  }
+
   function setCell(rowIdx: number, key: string, value: string | number) {
     onItemsChange(items.map((r, i) => i === rowIdx ? { ...r, [key]: value } : r))
   }
@@ -375,7 +424,23 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
       <div className={cardClass}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className={cardTitleClass.replace('mb-4 ', '')}>{titles.items}</h2>
-          <TextSizePicker value={textSize} onChange={v => onHeaderChange({ ...header, textSize: v })} />
+          <div className="flex flex-wrap items-center gap-2">
+            {FEATURES.rowImport && hasColumns && (
+              <>
+                <button type="button" onClick={downloadTemplate} className={`${ui.btnSecondary} !px-3 !py-1.5 text-xs`}
+                  title="ไฟล์ Excel ที่หัวคอลัมน์ตรงกับฟอร์มนี้">
+                  <FileDown size={15} /> ดาวน์โหลดเทมเพลต
+                </button>
+                <button type="button" onClick={() => fileBox.current?.click()} className={`${ui.btnSecondary} !px-3 !py-1.5 text-xs`}
+                  title="นำเข้าไฟล์ Excel (.xlsx) หรือ CSV — หรือก๊อปแถวจาก Excel แล้วกด Ctrl+V ในตาราง">
+                  <FileUp size={15} /> นำเข้าไฟล์
+                </button>
+                <input ref={fileBox} type="file" accept=".xlsx,.csv" className="hidden" aria-label="เลือกไฟล์ Excel"
+                  onChange={e => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+              </>
+            )}
+            <TextSizePicker value={textSize} onChange={v => onHeaderChange({ ...header, textSize: v })} />
+          </div>
         </div>
         {!hasColumns ? (
           <div className="rounded-lg border border-dashed border-stone-300 bg-stone-50 px-4 py-8 text-center text-sm text-stone-500">
@@ -385,7 +450,7 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
         ) : (
           <>
             <div ref={tableBox}>
-            <div className="scroll-slim overflow-x-auto rounded-lg border border-stone-200 bg-white">
+            <div className="scroll-slim overflow-x-auto rounded-lg border border-stone-200 bg-white" onPaste={onTablePaste}>
               <table
                 className={`table-fixed border-separate border-spacing-0 text-xs leading-[1.9]`}
                 style={{ width: `${tablePx + spareLastPx}px`, zoom }}
@@ -417,8 +482,8 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
                   {items.map((row, i) => (
                     <tr key={i} className="group transition-colors hover:bg-stone-50/70">
                       {showSeq && <td className={`border-b border-stone-100 ${COL_RULE} p-2 text-center text-stone-500`}>{i + 1}</td>}
-                      {vcols.map(col => (
-                        <td key={col.key} className={`border-b border-stone-100 ${COL_RULE} p-1.5`}>
+                      {vcols.map((col, ci) => (
+                        <td key={col.key} data-col={ci} className={`border-b border-stone-100 ${COL_RULE} p-1.5`}>
                           {col.type === 'calc' ? (
                             <div className="truncate px-1 text-right font-medium text-stone-900">
                               {rowHasNumbers(cols, row) ? fmt(Number(computed[i][col.key]) || 0) : ''}
@@ -606,6 +671,11 @@ export default function ExpenseClaimForm({ header, items, onHeaderChange, onItem
           </>
         )}
       </div>
+
+      {importing && (
+        <ImportRowsModal columns={cols} result={importing} hasRows={typedRows.length > 0}
+          onConfirm={putRows} onClose={() => setImporting(null)} />
+      )}
 
       {/* Taxes and the total — see TaxPanel */}
       {hasColumns && (

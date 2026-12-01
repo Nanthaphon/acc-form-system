@@ -12,4 +12,8 @@ export const FEATURES = {
   // A second round of tax, charged on what the document comes to rather than
   // on its items (คิดซ้ำจากยอดสุทธิอีกชั้น).
   taxOnNet: false,
+  // Lines brought into the claim table from Excel: pasted (Ctrl+V) or read
+  // from the form's template (ดาวน์โหลดเทมเพลต / นำเข้าไฟล์). Off: the table
+  // is typed line by line, as before. Live since 2026-12-01.
+  rowImport: true,
 }
