@@ -22,6 +22,10 @@ export function dbErrorMessage(e: unknown): string {
   if (msg.includes('SIGNED_BY_OTHERS')) {
     return 'ลายเซ็นของคนอื่นลบไม่ได้ — คนที่เซ็นเท่านั้นลบลายเซ็นของตัวเองได้ · ต้องแก้เอกสารที่อนุมัติแล้วให้ใช้ “แก้ไขเป็นฉบับใหม่ (R1)”'
   }
+  // sign_document / return_document (supabase/2026-12-01-sequential-signing.sql)
+  if (msg.includes('NOT_YOUR_TURN')) return 'ยังไม่ถึงคิวของคุณ — ต้องรอคนก่อนหน้าเซ็นก่อน'
+  if (msg.includes('RETURN_REASON_REQUIRED')) return 'กรุณาระบุเหตุผลที่ส่งกลับ'
+  if (/function public\.return_document|return_document\(/i.test(msg)) return 'ระบบยังไม่พร้อมส่งกลับเอกสาร — ผู้ดูแลระบบต้องรัน supabase/2026-12-01-sequential-signing.sql ก่อน'
   // protect_central_fields: a field the employee master owns (before
   // 2026-11-20c-employee-edit-here.sql), or the sync's own bookkeeping.
   if (msg.includes('CENTRAL_FIELD:')) {

@@ -5,6 +5,7 @@ import { formatDocNumber, reviseDocNumber } from '../shared/docNumber'
 import { addVersion } from './versions'
 import { deleteAttachmentFiles } from './attachments'
 import { notifyPendingSignChanged } from '../shared/pendingSignBus'
+import { currentTurn, isMyTurn } from './signOrder'
 
 export interface Editor { uid: string; name: string }
 
@@ -109,6 +110,12 @@ async function fetchSigners(): Promise<Signer[]> {
 // Owner assigns signers to online blocks (already-signed blocks are preserved).
 export async function assignSigners(subId: string, assignments: DocSignature[]): Promise<void> {
   const { error } = await supabase.rpc('assign_signers', { sub_id: subId, assignments })
+  if (error) throw error
+  notifyPendingSignChanged()
+}
+// The person whose turn it is sends the document back to the requester (return_document).
+export async function returnDocument(subId: string, blockId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('return_document', { sub_id: subId, block_id: blockId, reason })
   if (error) throw error
   notifyPendingSignChanged()
 }
@@ -220,17 +227,20 @@ let hasLightSigs = true
 // the lists load without it and the screens offer no way to set one.
 let hasDocStatus = true
 export function docStatusAvailable(): boolean { return hasDocStatus }
+// returned arrives with supabase/2026-12-01-sequential-signing.sql.
+let hasReturned = true
 
 function listQuery(cols: string) { return supabase.from('submissions').select(cols) }
 type ListQuery = ReturnType<typeof listQuery>
 
 async function listRows(refine: (q: ListQuery) => ListQuery): Promise<SubmissionSummary[]> {
   for (;;) {
-    const cols = `${LIST_COLS}${hasVoidCols ? ',voided,replaces' : ''}${hasDocStatus ? ',docStatus' : ''},signatures${hasLightSigs ? ':signatures_light' : ''}`
+    const cols = `${LIST_COLS}${hasVoidCols ? ',voided,replaces' : ''}${hasDocStatus ? ',docStatus' : ''}${hasReturned ? ',returned' : ''},signatures${hasLightSigs ? ':signatures_light' : ''}`
     const { data, error } = await refine(listQuery(cols))
     if (!error) return (data ?? []) as unknown as SubmissionSummary[]
     // A column or function not installed yet: drop it and ask again.
     if (error.code === '42703' && /docStatus/i.test(error.message ?? '') && hasDocStatus) { hasDocStatus = false; continue }
+    if (error.code === '42703' && /returned/i.test(error.message ?? '') && hasReturned) { hasReturned = false; continue }
     if (error.code === '42703' && /void|replaces/i.test(error.message ?? '') && hasVoidCols) { hasVoidCols = false; continue }
     if (error.code === '42703' && hasLightSigs) { hasLightSigs = false; continue }
     if (error.code === '42703' && hasVoidCols) { hasVoidCols = false; continue }
@@ -242,11 +252,12 @@ const signedBy = (entry: Partial<DocSignature>) => JSON.stringify([entry])
 
 // How many documents wait for the current user's signature (sidebar badge) —
 // counted in the database, no rows downloaded.
+// Signing goes in order, so a line still waiting behind someone else's does
+// not count yet: the rows are read and the turn decided here (data/signOrder).
 export async function countMyPendingToSign(uid: string): Promise<number> {
-  const { count } = await supabase.from('submissions').select('id', { count: 'exact', head: true })
-    .contains('signatures', signedBy({ assignedUid: uid, status: 'pending' }))
-    .neq('createdBy', uid) // one's own document is dealt with on ประวัติ, not waited on here
-  return count ?? 0
+  const rows = await listRows(q => q.contains('signatures', signedBy({ assignedUid: uid, status: 'pending' }))
+    .neq('createdBy', uid)) // one's own document is dealt with on ประวัติ, not waited on here
+  return rows.filter(r => !r.voided && isMyTurn(r.signatures, uid)).length
 }
 // Every document the current user is assigned to (pending or already signed) —
 // so signers keep a record of what they signed. Not their own documents: signing
@@ -295,6 +306,8 @@ export function hasUnsignedLine(s: Pick<SubmissionSummary, 'signatures'>, blocks
 export function subStatus(s: SubmissionSummary): SubmissionStatus {
   if (s.voided) return 'void'
   const sigs = s.signatures ?? []
+  // Sent back, and nobody asked again since: with the requester to put right.
+  if (s.returned && !sigs.some(x => x.status === 'pending')) return 'returned'
   if (sigs.length === 0) return 'done'
   return sigs.every(x => x.status === 'signed') ? 'signed' : 'pending'
 }
@@ -304,6 +317,7 @@ const STATUS_META: Record<SubmissionStatus, { label: string; className: string; 
   pending: { label: 'รอลายเซ็น', className: 'text-stone-700', dot: 'bg-ochre-500' },
   signed: { label: 'เซ็นครบ', className: 'text-stone-700', dot: 'bg-olive-600' },
   void: { label: 'ยกเลิก', className: 'text-stone-500', dot: 'bg-brick-500' },
+  returned: { label: 'ถูกส่งกลับ', className: 'text-brick-700', dot: 'bg-brick-500' },
 }
 export function statusMeta(s: SubmissionStatus) { return STATUS_META[s] }
 
@@ -328,7 +342,12 @@ export function signProgress(s: SubmissionSummary): { signed: number; total: num
 // Display label incl. progress count while waiting for signatures.
 export function statusLabel(s: SubmissionSummary): string {
   const st = subStatus(s)
-  if (st === 'pending') { const p = signProgress(s); return `รอลายเซ็น (${p.signed}/${p.total})` }
+  // Who it is waiting on now — signing goes in order, so that is one person.
+  if (st === 'pending') {
+    const now = currentTurn(s.signatures)
+    if (now) return now.assignedName ? `รอ ${now.blockLabel} (${now.assignedName})` : `รอ ${now.blockLabel}`
+    const p = signProgress(s); return `รอลายเซ็น (${p.signed}/${p.total})`
+  }
   // Signed by the requester alone: the other lines are signed on paper, so
   // "เซ็นครบ" would claim more than the system knows.
   if (st === 'signed' && onlyOwnerSigns(s)) return 'ผู้เบิกเซ็นแล้ว'

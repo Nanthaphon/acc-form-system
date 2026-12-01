@@ -472,6 +472,17 @@ const rpcRun = (name: string, args: any) => {
       if (s) s.signatures = [...(s.signatures ?? []).filter((x: any) => x.status === 'signed'), ...args.assignments]
       return { data: null, error: null }
     }
+    case 'return_document': {
+      // As in the database: signed lines stay, the waiting ones go, the reason is kept.
+      const s = db.submissions.find(x => x.id === args.sub_id)
+      if (s) {
+        const me = db.profiles.find(p => p.uid === ME)
+        const line = s.signatures?.find((x: any) => x.blockId === args.block_id)
+        s.returned = { at: Date.now(), byUid: ME, byName: `${me?.firstName ?? ''} ${me?.lastName ?? ''}`.trim(), blockLabel: line?.blockLabel ?? '', reason: args.reason }
+        s.signatures = (s.signatures ?? []).filter((x: any) => x.status === 'signed')
+      }
+      return { data: null, error: null }
+    }
     case 'sign_document': {
       const s = db.submissions.find(x => x.id === args.sub_id)
       const b = s?.signatures?.find((x: any) => x.blockId === args.block_id)

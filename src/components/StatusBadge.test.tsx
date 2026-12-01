@@ -48,11 +48,14 @@ describe('StatusBadge', () => {
   it('shows a readable pending-signature tooltip on hover', () => {
     render(<StatusBadge sub={pendingSubmission()} />)
 
-    fireEvent.mouseEnter(screen.getByText('รอลายเซ็น (1/2)'))
+    fireEvent.mouseEnter(screen.getByText('รอ ผู้ตรวจสอบ (พนักงาน พีซี)'))
 
-    expect(screen.getByText('ผู้ที่ยังไม่ได้เซ็น')).toBeInTheDocument()
+    // The whole line-up in signing order: who signed, whose turn it is.
+    expect(screen.getByText('ลำดับการเซ็น')).toBeInTheDocument()
     expect(screen.getByText('เหลือ 1 คน')).toBeInTheDocument()
     expect(screen.getByText('ผู้ตรวจสอบ')).toBeInTheDocument()
-    expect(screen.getByText('พนักงาน พีซี')).toBeInTheDocument()
+    expect(screen.getByText('กำลังรอ')).toBeInTheDocument()
+    expect(screen.getByText('หัวหน้าแผนก')).toBeInTheDocument()
+    expect(screen.getByText('เซ็นแล้ว')).toBeInTheDocument()
   })
 })

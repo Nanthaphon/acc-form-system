@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { PageSkeleton } from '../components/TableSkeleton'
 import { Link, useParams } from 'react-router-dom'
 import { useGoBack } from '../shared/useGoBack'
-import { Ban, ChevronDown, Eye, FileSpreadsheet, FileText, History, Printer, Signature } from 'lucide-react'
+import { Ban, ChevronDown, Eye, FileSpreadsheet, FileText, History, Printer, Signature, Undo2 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import ExpenseClaimPreview from '../features/expense-claim/ExpenseClaimPreview'
-import { getSubmission, incrementPrint, signDocument } from '../data/submissions'
-import { notifySigned } from '../data/notify'
+import { getSubmission, incrementPrint, returnDocument, signDocument } from '../data/submissions'
+import { notifyReturned, notifySigned } from '../data/notify'
+import { currentTurn } from '../data/signOrder'
+import SignQueue from '../components/SignQueue'
 import { getFormSettings } from '../data/formSettings'
 import { adoptDocumentWht } from '../features/expense-claim/calc'
 import { getCompany } from '../data/companies'
@@ -18,7 +20,7 @@ import { formatDate, formatDateTime } from '../shared/date'
 import { roundLabel } from '../components/OlderVersionRow'
 import { dbErrorMessage } from '../shared/dbError'
 import { saveFile } from '../shared/saveFile'
-import { uiAlert, uiConfirm } from '../components/dialog/dialogService'
+import { uiAlert, uiConfirm, uiPrompt } from '../components/dialog/dialogService'
 import { loadChunk } from '../shared/loadChunk'
 import { useLiveSubmissions } from '../shared/liveSubmissions'
 
@@ -84,6 +86,23 @@ export default function SubmissionPreviewPage() {
     uiAlert('เซ็นเอกสารแล้ว', { tone: 'success' })
   }
 
+  // Not approved: back to the requester with the reason.
+  async function onReturn(blockId: string) {
+    if (!sub || signing) return
+    const reason = await uiPrompt('เอกสารจะกลับไปที่ผู้เบิกให้แก้ไข และแจ้งเหตุผลทางอีเมล', {
+      title: 'ส่งกลับให้แก้', placeholder: 'เช่น ยอดไม่ตรงกับใบเสร็จ', confirmText: 'ส่งกลับ', cancelText: 'ยกเลิก',
+    })
+    if (reason === null) return
+    if (!reason.trim()) { uiAlert('กรุณาระบุเหตุผลที่ส่งกลับ'); return }
+    setSigning(blockId)
+    try { await returnDocument(sub.id, blockId, reason.trim()) }
+    catch (e) { uiAlert(dbErrorMessage(e), { title: 'ส่งกลับไม่สำเร็จ' }); setSigning(null); return }
+    void notifyReturned(sub.id)
+    setSigning(null)
+    load()
+    uiAlert('ส่งกลับให้ผู้เบิกแล้ว', { tone: 'success' })
+  }
+
   async function onPrint() {
     if (sub) await incrementPrint(sub.id)
     window.print()
@@ -114,7 +133,9 @@ export default function SubmissionPreviewPage() {
   // Only the document owner or an admin can print; others (e.g. assigned signers) view only.
   const canPrint = profile?.role === 'admin' || sub.createdBy === profile?.uid
   // The lines this document is waiting on the viewer for.
-  const myLines = sub.voided ? [] : (sub.signatures ?? []).filter(x => x.assignedUid === profile?.uid && x.status === 'pending')
+  // Signing goes in order: the button shows once it is my turn, not before.
+  const turn = sub.voided ? undefined : currentTurn(sub.signatures)
+  const myLines = turn && turn.assignedUid === profile?.uid ? [turn] : []
 
   return (
     <div>
@@ -139,13 +160,20 @@ export default function SubmissionPreviewPage() {
           <span className="min-w-[9rem] flex-1 text-sm font-medium text-clay-800">เอกสารนี้รอคุณเซ็น</span>
           {profile?.signatureImage
             ? myLines.map(l => (
-                <button key={l.blockId} type="button" disabled={!!signing} onClick={() => onSign(l.blockId, l.blockLabel)} className={ui.btnPrimary}>
-                  {signing === l.blockId ? <Spinner size={16} /> : <Signature size={16} />} เซ็นช่อง {l.blockLabel}
-                </button>
+                <span key={l.blockId} className="flex flex-wrap gap-2">
+                  <button type="button" disabled={!!signing} onClick={() => onReturn(l.blockId)} className={ui.btnSecondary}>
+                    <Undo2 size={16} /> ส่งกลับให้แก้
+                  </button>
+                  <button type="button" disabled={!!signing} onClick={() => onSign(l.blockId, l.blockLabel)} className={ui.btnPrimary}>
+                    {signing === l.blockId ? <Spinner size={16} /> : <Signature size={16} />} เซ็นช่อง {l.blockLabel}
+                  </button>
+                </span>
               ))
             : <Link to="/profile" className={ui.btnSecondary}>อัปโหลดลายเซ็นก่อนเซ็น</Link>}
         </div>
       )}
+      {/* The signing order, and where it is held up. */}
+      {!sub.voided && <SignQueue signatures={sub.signatures} returned={sub.returned} />}
       {sub.voided && (
         <div className="no-print mb-4 flex items-start gap-2 rounded-lg bg-rose-50 px-4 py-3 text-sm text-brick-700">
           <Ban size={16} className="mt-0.5 shrink-0" />

@@ -31,10 +31,18 @@ describe('subStatus', () => {
     expect(onlyOwnerSigns(sub([]))).toBe(false)
   })
 
-  it('reports progress while signatures are outstanding', () => {
+  // Signing goes in order: the label names the one it is waiting on now.
+  it('names who it is waiting on while signatures are outstanding', () => {
     const s = sub([sig('signed'), sig('pending')])
     expect(subStatus(s)).toBe('pending')
-    expect(statusLabel(s)).toBe('รอลายเซ็น (1/2)')
+    expect(statusLabel(s)).toBe('รอ หัวหน้าแผนก (หัวหน้า)')
+  })
+
+  it('is ถูกส่งกลับ once sent back, until it is sent again', () => {
+    const back = { ...sub([sig('signed')]), returned: { at: 1, byUid: 'b', byName: 'บอส', blockLabel: 'ผู้อนุมัติ', reason: 'ยอดผิด' } }
+    expect(subStatus(back)).toBe('returned')
+    expect(statusLabel(back)).toBe('ถูกส่งกลับ')
+    expect(subStatus({ ...back, signatures: [sig('signed'), sig('pending')] })).toBe('pending')
   })
 
   it('is เซ็นครบ once every assigned block is signed', () => {

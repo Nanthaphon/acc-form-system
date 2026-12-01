@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allSigned, buildMail, buildSignedMail, docAmount, graphMessage, justSigned, linesToNotify, SIGNED_FRESH_MS } from './mail'
+import { allSigned, buildMail, buildReturnedMail, buildSignedMail, currentTurn, docAmount, graphMessage, justReturned, justSigned, linesToNotify, nextToNotify, SIGNED_FRESH_MS } from './mail'
 import type { DocForMail, SignatureLine } from './mail'
 
 const line = (blockId: string, uid: string, status: SignatureLine['status'] = 'pending'): SignatureLine =>
@@ -8,11 +8,16 @@ const line = (blockId: string, uid: string, status: SignatureLine['status'] = 'p
 describe('linesToNotify', () => {
   const doc: DocForMail = {
     createdBy: 'me', docNumber: 'GAC-1',
-    signatures: [line('requester', 'me'), line('head', 'boss'), line('approver', 'boss'), line('checker', 'acc', 'signed'), line('receiver', 'other')],
+    signatures: [line('requester', 'me', 'signed'), line('head', 'boss'), line('approver', 'boss'), line('checker', 'acc', 'signed'), line('receiver', 'other')],
   }
 
-  it('mails each person asked once, never the requester or someone already signed', () => {
-    expect(linesToNotify(doc, ['me', 'boss', 'acc']).map(l => [l.blockId, l.assignedUid])).toEqual([['head', 'boss']])
+  // Signing goes in order: only the one whose turn it is hears now.
+  it('mails only the person whose turn it is, never the requester or someone already signed', () => {
+    expect(linesToNotify(doc, ['me', 'boss', 'acc', 'other']).map(l => [l.blockId, l.assignedUid])).toEqual([['head', 'boss']])
+  })
+
+  it('mails nobody while an earlier line — the requester own — still waits', () => {
+    expect(linesToNotify({ ...doc, signatures: [line('requester', 'me'), line('head', 'boss')] }, ['boss'])).toEqual([])
   })
 
   it('ignores a uid that is not waiting on the document', () => {
@@ -127,5 +132,37 @@ describe('signedLine — the one-off resend', () => {
     expect(signedLine({ createdBy: 'me', docNumber: 'x', signatures: [line()] }, 'approver')?.assignedUid).toBe('boss')
     expect(signedLine({ createdBy: 'me', docNumber: 'x', signatures: [line({ status: 'pending' })] }, 'approver')).toBeNull()
     expect(signedLine({ createdBy: 'boss', docNumber: 'x', signatures: [line()] }, 'approver')).toBeNull()
+  })
+})
+
+describe('signing in order', () => {
+  const at = (blockId: string, uid: string, seq: number, status: SignatureLine['status'] = 'pending'): SignatureLine =>
+    ({ blockId, blockLabel: blockId, assignedUid: uid, assignedName: uid, status, seq })
+
+  it('waits on the first line still pending, by the form order (seq), not the list order', () => {
+    const doc: DocForMail = { createdBy: 'me', docNumber: 'X', signatures: [at('approver', 'vp', 2), at('head', 'boss', 1), at('requester', 'me', 0, 'signed')] }
+    expect(currentTurn(doc)?.blockId).toBe('head')
+  })
+
+  it('after a signature, mails whoever is next in line', () => {
+    const doc: DocForMail = { createdBy: 'me', docNumber: 'X', signatures: [at('requester', 'me', 0, 'signed'), at('head', 'boss', 1, 'signed'), at('approver', 'vp', 2)] }
+    expect(nextToNotify(doc, 'boss')?.assignedUid).toBe('vp')
+    expect(nextToNotify({ ...doc, signatures: doc.signatures!.map(s => ({ ...s, status: 'signed' as const })) }, 'vp')).toBeNull()
+  })
+})
+
+describe('sent back', () => {
+  const now = 1_000_000
+  const doc: DocForMail = { createdBy: 'me', docNumber: 'GAC-9', returned: { at: now - 1000, byUid: 'boss', byName: 'บอส', blockLabel: 'หัวหน้าแผนก', reason: 'ยอดผิด' } }
+  it('writes only for the caller own, fresh return', () => {
+    expect(justReturned(doc, 'boss', now)?.reason).toBe('ยอดผิด')
+    expect(justReturned(doc, 'someone', now)).toBeNull()
+    expect(justReturned(doc, 'boss', now + SIGNED_FRESH_MS + 5000)).toBeNull()
+  })
+  it('tells the requester who sent it back and why', () => {
+    const m = buildReturnedMail({ recipientName: 'เบิก', returnerName: 'บอส', docNumber: 'GAC-9', formName: 'ใบเบิก', blockLabel: 'หัวหน้าแผนก', reason: 'ยอด <ผิด>', appUrl: 'https://x', submissionId: 's1' })
+    expect(m.subject).toBe('เอกสาร GAC-9 ถูกส่งกลับให้แก้')
+    expect(m.html).toContain('ยอด &lt;ผิด&gt;')
+    expect(m.html).toContain('https://x/submission/s1/preview')
   })
 })

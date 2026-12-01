@@ -1,16 +1,18 @@
-import { uiAlert, uiConfirm } from '../components/dialog/dialogService'
+import { uiAlert, uiConfirm, uiPrompt } from '../components/dialog/dialogService'
 import EmptyRow from '../components/EmptyRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, Inbox, Signature } from 'lucide-react'
+import { Eye, Inbox, Signature, Undo2 } from 'lucide-react'
 import ActionIconButton from '../components/ActionIconButton'
 import { Badge, PageHeader, ui } from '../components/ui'
 import DocNumberCell from '../components/DocNumberCell'
 import TableSkeleton from '../components/TableSkeleton'
 import { useAuth } from '../auth/AuthProvider'
 import type { SubmissionSummary, FormSettings, DocSignature } from '../types/schema'
-import { listMyAssigned, signDocument, submissionAmount } from '../data/submissions'
-import { notifySigned } from '../data/notify'
+import { listMyAssigned, returnDocument, signDocument, submissionAmount } from '../data/submissions'
+import { notifyReturned, notifySigned } from '../data/notify'
+import { currentTurn, isMyTurn } from '../data/signOrder'
+import { dbErrorMessage } from '../shared/dbError'
 import { listForms } from '../data/formSettings'
 import { formatDate } from '../shared/date'
 import { formatMoney } from '../shared/money'
@@ -35,7 +37,10 @@ export default function SignInboxPage() {
     return f?.name || f?.title || ft
   }
   const myBlocks = (s: SubmissionSummary): DocSignature[] => (s.signatures ?? []).filter(x => x.assignedUid === profile?.uid)
-  const pendingRows = rows.filter(s => myBlocks(s).some(b => b.status === 'pending'))
+  // Signing goes in order: a document waits here once the lines before mine
+  // are signed — until then it is someone else's turn, not mine.
+  const pendingRows = rows.filter(s => !s.voided && isMyTurn(s.signatures, profile?.uid ?? ''))
+  const myTurn = (s: SubmissionSummary) => currentTurn(s.signatures)
   const doneRows = rows.filter(s => myBlocks(s).length > 0 && myBlocks(s).every(b => b.status === 'signed'))
 
   async function onSign(s: SubmissionSummary, blockId: string, blockLabel: string) {
@@ -45,10 +50,23 @@ export default function SignInboxPage() {
     }
     if (!(await uiConfirm(`ลายเซ็นของคุณจะถูกแปะลงเอกสาร`, { title: `เซ็นช่อง "${blockLabel}" ของเอกสาร ${s.docNumber} ?`, confirmText: 'เซ็น' }))) return
     try { await signDocument(s.id, blockId) }
-    catch (e: any) { uiAlert('เซ็นไม่สำเร็จ: ' + (e?.message || 'เกิดข้อผิดพลาด')); return }
+    catch (e) { uiAlert(dbErrorMessage(e), { title: 'เซ็นไม่สำเร็จ' }); return }
     reload()
-    // The signature is done; the requester is told by email on a best-effort basis.
+    // The signature is done; the requester — and whoever signs next — are told by email, best effort.
     void notifySigned(s.id, blockId)
+  }
+
+  // Not approved: back to the requester with the reason, and nobody waits on it any more.
+  async function onReturn(s: SubmissionSummary, blockId: string) {
+    const reason = await uiPrompt(`เอกสาร ${s.docNumber} จะกลับไปที่ผู้เบิกให้แก้ไข และแจ้งเหตุผลทางอีเมล`, {
+      title: 'ส่งกลับให้แก้', placeholder: 'เช่น ยอดไม่ตรงกับใบเสร็จ', confirmText: 'ส่งกลับ', cancelText: 'ยกเลิก',
+    })
+    if (reason === null) return
+    if (!reason.trim()) { uiAlert('กรุณาระบุเหตุผลที่ส่งกลับ'); return }
+    try { await returnDocument(s.id, blockId, reason.trim()) }
+    catch (e) { uiAlert(dbErrorMessage(e), { title: 'ส่งกลับไม่สำเร็จ' }); return }
+    reload()
+    void notifyReturned(s.id)
   }
 
   return (
@@ -86,21 +104,18 @@ export default function SignInboxPage() {
                   <td className={`${ui.td} whitespace-nowrap`}>{r.header.firstName} {r.header.lastName}</td>
                   <td className={`${ui.td} whitespace-nowrap text-right tabular-nums`}>{formatMoney(submissionAmount(r))}</td>
                   <td className={`${ui.td} whitespace-nowrap text-stone-500`}>{formatDate(r.createdAt)}</td>
-                  <td className={ui.td}>{myBlocks(r).filter(b => b.status === 'pending').map(b => b.blockLabel).join(', ')}</td>
+                  <td className={ui.td}>{myTurn(r)?.blockLabel}</td>
                   <td className={`${ui.td} whitespace-nowrap`}>
                     <div className="flex items-center justify-end gap-1.5">
                       <ActionIconButton showLabel label="ดูเอกสาร" to={`/submission/${r.id}/preview`} icon={<Eye size={16} />} />
-                      {myBlocks(r).filter(b => b.status === 'pending').map(b => (
-                        <ActionIconButton
-                          key={b.blockId}
-                          showLabel
-                          label={`เซ็นช่อง ${b.blockLabel}`}
-                          short={`เซ็น ${b.blockLabel}`}
-                          tone="green"
-                          icon={<Signature size={16} />}
-                          onClick={() => onSign(r, b.blockId, b.blockLabel)}
-                        />
-                      ))}
+                      {(() => { const b = myTurn(r); return b && (
+                        <>
+                          <ActionIconButton showLabel label={`ส่งกลับให้แก้ — ไม่อนุมัติช่อง ${b.blockLabel}`} short="ส่งกลับ" tone="red"
+                            icon={<Undo2 size={16} />} onClick={() => onReturn(r, b.blockId)} />
+                          <ActionIconButton showLabel label={`เซ็นช่อง ${b.blockLabel}`} short={`เซ็น ${b.blockLabel}`} tone="green"
+                            icon={<Signature size={16} />} onClick={() => onSign(r, b.blockId, b.blockLabel)} />
+                        </>
+                      ) })()}
                     </div>
                   </td>
                 </tr>

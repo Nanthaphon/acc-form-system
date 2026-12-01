@@ -11,7 +11,7 @@ import { folderIn, folderPath } from '../shared/folders'
 import { ui } from './ui'
 import { formatMoney } from '../shared/money'
 
-const STATUSES: SubmissionStatus[] = ['done', 'pending', 'signed', 'void']
+const STATUSES: SubmissionStatus[] = ['done', 'pending', 'returned', 'signed', 'void']
 
 interface Props {
   value: Filters

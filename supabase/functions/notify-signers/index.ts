@@ -21,7 +21,7 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { allSigned, buildMail, buildSignedMail, docAmount, graphMessage, justSigned, linesToNotify, signedLine } from './mail.ts'
+import { allSigned, buildMail, buildReturnedMail, buildSignedMail, docAmount, graphMessage, justReturned, justSigned, linesToNotify, nextToNotify, signedLine } from './mail.ts'
 import type { DocForMail } from './mail.ts'
 
 const CORS = {
@@ -62,8 +62,9 @@ async function sendMail(token: string, to: string, subject: string, html: string
 const fullName = (p?: { firstName?: string; lastName?: string } | null) =>
   `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim()
 
-// Someone signed: tell the requester. The signature must be the caller's own and
-// fresh (justSigned), so this cannot be used to mail someone about nothing.
+// Someone signed: tell the requester — and, signing being in order, whoever's
+// turn it now is. The signature must be the caller's own and fresh
+// (justSigned), so this cannot be used to mail someone about nothing.
 async function notifyRequester(admin: ReturnType<typeof createClient>, callerUid: string | null, submissionId: string, blockId: string) {
   const { data: doc } = await admin
     .from('submissions').select('createdBy,docNumber,formType,signatures,totals')
@@ -73,15 +74,37 @@ async function notifyRequester(admin: ReturnType<typeof createClient>, callerUid
   const line = callerUid ? justSigned(doc as DocForMail, blockId, callerUid, Date.now()) : signedLine(doc as DocForMail, blockId)
   if (!line) return json({ sent: 0, noEmail: [], failed: [] })
 
+  const next = callerUid ? nextToNotify(doc as DocForMail, callerUid) : null
   const [{ data: people }, { data: form }] = await Promise.all([
-    admin.from('profiles').select('uid,firstName,lastName,email').in('uid', [doc.createdBy, line.assignedUid]),
+    admin.from('profiles').select('uid,firstName,lastName,email').in('uid', [doc.createdBy, line.assignedUid, ...(next ? [next.assignedUid] : [])]),
     admin.from('form_settings').select('*').eq('formType', doc.formType).maybeSingle(),
   ])
   const byUid = new Map((people ?? []).map(p => [p.uid, p]))
   const requester = byUid.get(doc.createdBy)
-  const to = String(requester?.email ?? '').trim()
   const requesterName = fullName(requester) || 'ผู้เบิก'
-  if (!to) return json({ sent: 0, noEmail: [requesterName], failed: [] })
+  const formName = form?.name || form?.title || ''
+  const appUrl = env('APP_URL') || 'https://acc-form-system.vercel.app'
+
+  // The next in line: their turn has come.
+  let nextSent = 0
+  const nextMissing: string[] = [], nextFailed: string[] = []
+  if (next) {
+    const person = byUid.get(next.assignedUid)
+    const nextTo = String(person?.email ?? '').trim()
+    if (!nextTo) nextMissing.push(next.assignedName)
+    else {
+      const m = buildMail({
+        recipientName: fullName(person) || next.assignedName, requesterName,
+        docNumber: doc.docNumber, formName, blockLabel: next.blockLabel,
+        amount: docAmount(doc as DocForMail), appUrl, submissionId,
+      })
+      try { await sendMail(await graphToken(), nextTo, m.subject, m.html); nextSent = 1 }
+      catch (e) { console.error('notify next:', e); nextFailed.push(next.assignedName) }
+    }
+  }
+
+  const to = String(requester?.email ?? '').trim()
+  if (!to) return json({ sent: nextSent, noEmail: [requesterName, ...nextMissing], failed: nextFailed })
 
   const { subject, html } = buildSignedMail({
     recipientName: requesterName,
@@ -91,14 +114,47 @@ async function notifyRequester(admin: ReturnType<typeof createClient>, callerUid
     blockLabel: line.blockLabel,
     amount: docAmount(doc as DocForMail),
     complete: allSigned(doc as DocForMail),
-    appUrl: env('APP_URL') || 'https://acc-form-system.vercel.app',
+    next: next ? (next.assignedName ? `${next.blockLabel} (${next.assignedName})` : next.blockLabel) : undefined,
+    appUrl,
     submissionId,
+  })
+  try {
+    await sendMail(await graphToken(), to, subject, html)
+    return json({ sent: 1 + nextSent, noEmail: nextMissing, failed: nextFailed })
+  } catch (e) {
+    console.error('notify requester:', e)
+    return json({ sent: nextSent, noEmail: nextMissing, failed: [requesterName, ...nextFailed] })
+  }
+}
+
+// Sent back: tell the requester, with the reason. Only the caller's own return,
+// made in the last moments (justReturned).
+async function notifyReturned(admin: ReturnType<typeof createClient>, callerUid: string, submissionId: string) {
+  const { data: doc } = await admin
+    .from('submissions').select('createdBy,docNumber,formType,signatures,totals,returned')
+    .eq('id', submissionId).maybeSingle()
+  if (!doc) return json({ error: 'document not found' }, 404)
+  const back = justReturned(doc as DocForMail, callerUid, Date.now())
+  if (!back) return json({ sent: 0, noEmail: [], failed: [] })
+  const [{ data: people }, { data: form }] = await Promise.all([
+    admin.from('profiles').select('uid,firstName,lastName,email').in('uid', [doc.createdBy]),
+    admin.from('form_settings').select('*').eq('formType', doc.formType).maybeSingle(),
+  ])
+  const requester = (people ?? [])[0]
+  const requesterName = fullName(requester) || 'ผู้เบิก'
+  const to = String(requester?.email ?? '').trim()
+  if (!to) return json({ sent: 0, noEmail: [requesterName], failed: [] })
+  const { subject, html } = buildReturnedMail({
+    recipientName: requesterName, returnerName: back.byName || 'ผู้เซ็น',
+    docNumber: doc.docNumber, formName: form?.name || form?.title || '',
+    blockLabel: back.blockLabel, reason: back.reason,
+    appUrl: env('APP_URL') || 'https://acc-form-system.vercel.app', submissionId,
   })
   try {
     await sendMail(await graphToken(), to, subject, html)
     return json({ sent: 1, noEmail: [], failed: [] })
   } catch (e) {
-    console.error('notify requester:', e)
+    console.error('notify returned:', e)
     return json({ sent: 0, noEmail: [], failed: [requesterName] })
   }
 }
@@ -129,9 +185,10 @@ Deno.serve(async req => {
   const { data: who, error: whoErr } = await admin.auth.getUser(jwt)
   if (whoErr || !who.user) return json({ error: 'not signed in' }, 401)
 
-  let body: { submissionId?: string; uids?: string[]; signedBlockId?: string }
+  let body: { submissionId?: string; uids?: string[]; signedBlockId?: string; returned?: boolean }
   try { body = await req.json() } catch { return json({ error: 'bad body' }, 400) }
-  if (!body.submissionId || (!Array.isArray(body.uids) && !body.signedBlockId)) return json({ error: 'submissionId and uids (or signedBlockId) required' }, 400)
+  if (!body.submissionId || (!Array.isArray(body.uids) && !body.signedBlockId && !body.returned)) return json({ error: 'submissionId and uids (or signedBlockId, or returned) required' }, 400)
+  if (body.returned) return notifyReturned(admin, who.user.id, body.submissionId)
   if (body.signedBlockId) return notifyRequester(admin, who.user.id, body.submissionId, body.signedBlockId)
   if (!Array.isArray(body.uids)) return json({ error: 'uids required' }, 400)
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Clock3, UserRound } from 'lucide-react'
+import { Ban, Check, Clock3, Undo2, UserRound } from 'lucide-react'
+import { signQueue } from '../data/signOrder'
 import type { SubmissionSummary } from '../types/schema'
 import { displayStatus, subStatus, statusMeta, statusLabel } from '../data/submissions'
 import { formatDateTime } from '../shared/date'
@@ -25,7 +26,10 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
 
   const pending = (sub.signatures ?? []).filter(x => x.status !== 'signed')
   const voided = st === 'void' ? sub.voided : null
-  const hasTip = (st === 'pending' && pending.length > 0) || !!voided
+  const returned = st === 'returned' ? sub.returned : null
+  // Signing goes in order: the whole line-up, signed, now and still to come.
+  const queue = signQueue(sub.signatures)
+  const hasTip = (st === 'pending' && pending.length > 0) || !!voided || !!returned
 
   function show() {
     const r = ref.current?.getBoundingClientRect()
@@ -54,9 +58,20 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
             top: pos.y,
             transform: pos.placement === 'top' ? 'translate(-50%,-100%)' : 'translate(-50%,0)',
           }}
-          className="pointer-events-none z-[200] w-[260px] rounded-lg border border-stone-200 bg-white p-2 text-left text-xs text-stone-700 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+          className="pointer-events-none z-[200] w-[300px] rounded-lg border border-stone-200 bg-white p-2 text-left text-xs text-stone-700 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         >
-          {voided ? (
+          {returned ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 border-b border-stone-100 pb-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-600"><Undo2 size={15} strokeWidth={2.2} /></span>
+                <div className="min-w-0">
+                  <div className="font-semibold text-stone-900">ถูกส่งกลับให้แก้</div>
+                  <div className="text-[11px] text-stone-500">{returned.byName || '—'} ({returned.blockLabel}) · {formatDateTime(returned.at)}</div>
+                </div>
+              </div>
+              <div className="whitespace-pre-wrap rounded-md bg-stone-50 px-2 py-1.5"><span className="text-stone-500">เหตุผล: </span>{returned.reason}</div>
+            </div>
+          ) : voided ? (
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 border-b border-stone-100 pb-2">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-600"><Ban size={15} strokeWidth={2.2} /></span>
@@ -77,7 +92,7 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
                 <Clock3 size={15} strokeWidth={2.2} />
               </span>
               <div className="min-w-0">
-                <div className="font-semibold text-stone-900">ผู้ที่ยังไม่ได้เซ็น</div>
+                <div className="font-semibold text-stone-900">ลำดับการเซ็น</div>
                 <div className="text-[11px] text-stone-500">{pendingCountText(pending.length)}</div>
               </div>
             </div>
@@ -86,14 +101,17 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
             </span>
           </div>
           <ul className="space-y-1">
-            {pending.map((x, i) => (
-              <li key={i} className="flex items-start gap-2 rounded-md bg-stone-50 px-2 py-1.5">
+            {queue.map(({ line: x, state }, i) => (
+              <li key={i} className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${state === 'now' ? 'bg-ochre-50' : 'bg-stone-50'}`}>
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-stone-500 ring-1 ring-stone-200">
-                  <UserRound size={12} strokeWidth={2.2} />
+                  {state === 'signed' ? <Check size={12} strokeWidth={2.4} className="text-olive-600" /> : state === 'now' ? <Clock3 size={12} strokeWidth={2.2} className="text-ochre-600" /> : <UserRound size={12} strokeWidth={2.2} />}
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] text-stone-500">{x.blockLabel}</span>
-                  <span className="block truncate font-medium text-stone-900">{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}</span>
+                  <span className={`block truncate font-medium ${state === 'queued' ? 'text-stone-500' : 'text-stone-900'}`}>{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}</span>
+                </span>
+                <span className="shrink-0 pt-0.5 text-[11px] text-stone-500">
+                  {state === 'signed' ? (x.signedAt ? formatDateTime(x.signedAt) : 'เซ็นแล้ว') : state === 'now' ? 'กำลังรอ' : 'รอคิว'}
                 </span>
               </li>
             ))}

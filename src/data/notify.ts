@@ -37,6 +37,19 @@ export async function notifySigned(submissionId: string, signedBlockId: string):
   }
 }
 
+/**
+ * Emails the requester that their document was sent back, with the reason —
+ * called by the person who sent it back, right after. Best effort, like the rest.
+ */
+export async function notifyReturned(submissionId: string): Promise<NotifyResult | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke<NotifyResult>('notify-signers', { body: { submissionId, returned: true } })
+    return error || !data ? null : data
+  } catch {
+    return null
+  }
+}
+
 /** One line for the "sent" message, or '' when there is nothing worth saying. */
 export function notifySummary(r: NotifyResult | null): string {
   if (!r) return ''

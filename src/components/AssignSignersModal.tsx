@@ -117,12 +117,15 @@ export default function AssignSignersModal({ submission, settings, signers, curr
       // Taking the signature off leaves the line waiting on the requester; the
       // assignment below, which no longer lists it, then clears it.
       if (willUnsign) await unsignDocument(submission.id, ownBlock.id)
+      // Each line carries its place among the form's lines (seq): the lines
+      // are signed in that order, one after another (data/signOrder).
+      const seqOf = (id: string) => allBlocks.findIndex(x => x.id === id)
       const assignments: DocSignature[] = [
         ...(willSign || (ownSig?.status === 'pending' && signMine)
-          ? [{ blockId: ownBlock.id, blockLabel: ownBlock.label, assignedUid: currentUid, assignedName: currentName, status: 'pending' as const }]
+          ? [{ blockId: ownBlock.id, blockLabel: ownBlock.label, assignedUid: currentUid, assignedName: currentName, status: 'pending' as const, seq: seqOf(ownBlock.id) }]
           : []),
         ...open.filter(b => assign[b.id]).map(b => ({
-          blockId: b.id, blockLabel: b.label, assignedUid: assign[b.id], assignedName: signerName(assign[b.id]), status: 'pending' as const,
+          blockId: b.id, blockLabel: b.label, assignedUid: assign[b.id], assignedName: signerName(assign[b.id]), status: 'pending' as const, seq: seqOf(b.id),
         })),
       ]
       // Lines the form no longer lists are not in `allBlocks`, and assign_signers
@@ -134,11 +137,16 @@ export default function AssignSignersModal({ submission, settings, signers, curr
       // Next time these lines start with the same people (or paper) picked.
       rememberSigners(currentUid, submission.formType, Object.fromEntries(open.map(b => [b.id, assign[b.id] ?? ''])))
       if (willSign) await signDocument(submission.id, ownBlock.id)
-      // Only the people newly asked: someone already waiting was told the first time.
+      // Only the people newly asked: someone already waiting was told the first
+      // time. notify-signers mails just the one whose turn it is; the rest are
+      // mailed in turn, as each line before theirs is signed.
       const asked = open.filter(b => assign[b.id] && sigFor(b.id)?.assignedUid !== assign[b.id]).map(b => assign[b.id])
       const mail = notifySummary(await notifySigners(submission.id, asked))
+      const first = open.find(b => assign[b.id])
       uiAlert(
-        newSends ? `เรียบร้อย — คนที่เลือกจะเห็นเอกสารในเมนู "ฟอร์มเอกสารรอเซ็น"${mail ? `\n${mail}` : ''}` : willSign ? 'เซ็นเอกสารแล้ว' : 'บันทึกแล้ว',
+        newSends && first
+          ? `เรียบร้อย — ส่งให้ ${signerName(assign[first.id])} (${first.label}) เซ็นก่อน แล้วระบบส่งต่อตามลำดับเอง${mail ? `\n${mail}` : ''}`
+          : willSign ? 'เซ็นเอกสารแล้ว' : 'บันทึกแล้ว',
         { tone: 'success' },
       )
       onDone(); onClose()

@@ -258,7 +258,7 @@ export interface ExpenseHeader {
 // assignments is already finished ('done'); once sent it is 'pending' until
 // every assigned block is signed. A cancelled document is 'void' whatever else
 // it holds.
-export type SubmissionStatus = 'done' | 'pending' | 'signed' | 'void'
+export type SubmissionStatus = 'done' | 'pending' | 'signed' | 'void' | 'returned'
 
 // A document cancelled because it was wrong (supabase/2026-10-28-void-documents.sql).
 // It stays as a record; when it was corrected, the new document is named here.
@@ -312,6 +312,18 @@ export interface DocSignature {
   status: 'pending' | 'signed'
   signatureImage?: string
   signedAt?: number
+  /** Place in the signing order: the line's position among the form's signature
+   *  lines (data/signOrder). Absent on lines sent before signing went in order. */
+  seq?: number
+}
+
+/** Sent back to the requester by the person whose turn it was (return_document). */
+export interface ReturnInfo {
+  at: number
+  byUid: string
+  byName: string
+  blockLabel: string
+  reason: string
 }
 
 export interface Submission {
@@ -334,6 +346,7 @@ export interface Submission {
   // A note the admin puts on a document — เอกสารผิด, ไม่ได้ใช้, whatever the
   // office decides. It says nothing to the system: nothing is locked by it.
   docStatus?: string | null
+  returned?: ReturnInfo | null       // sent back to be put right (supabase/2026-12-01-sequential-signing.sql)
 }
 
 // A document as the lists load it: no item rows or attachments, and its
