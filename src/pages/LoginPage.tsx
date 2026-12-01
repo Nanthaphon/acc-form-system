@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fromState } from '../shared/returnPath'
-import { BookOpen, LogIn } from 'lucide-react'
+import { BookOpen, Info, LogIn } from 'lucide-react'
 import { loginWithEmployeeId } from '../data/auth'
 import { Spinner } from '../components/Spinner'
 import { EMPLOYEE_MANUAL } from '../shared/manual'
@@ -78,6 +78,13 @@ export default function LoginPage() {
             {loading ? <><Spinner size={16} /> กำลังเข้าสู่ระบบ...</> : <><LogIn size={16} /> เข้าสู่ระบบ</>}
           </button>
         </form>
+
+        {/* Accounts are made from the employee list with the employee ID as both
+            username and first password; the first sign-in asks for a new one. */}
+        <p className="mt-5 flex items-start gap-2 rounded-lg border border-clay-100 bg-clay-50/60 px-3.5 py-3 text-sm text-clay-800">
+          <Info size={16} className="mt-0.5 shrink-0 text-clay-600" />
+          <span>เข้าครั้งแรก ใช้รหัสพนักงานเป็นทั้งชื่อผู้ใช้และรหัสผ่าน แล้วระบบจะให้ตั้งรหัสใหม่</span>
+        </p>
 
         {/* First day: the manual is reachable before signing in, too. */}
         <a
