@@ -3,8 +3,7 @@
 # ที่นี่คือด่านที่กันของเสียไม่ให้ขึ้นเว็บจริง: ถ้า lint / เทสต์ / build พัง
 # GitHub จะขึ้นกากบาทแดงให้เห็นก่อน merge เข้า main (ซึ่ง Vercel จะ deploy ทันที)
 #
-# ไม่มีความลับหรือ URL ฐานข้อมูลใด ๆ ในงานนี้ — build ใช้ค่าสมมติ เพราะแค่
-# ตรวจว่าโค้ดคอมไพล์ผ่าน ไม่ได้ต่อฐานข้อมูลจริง
+# ใช้ค่าสมมติสำหรับเทสต์และ build เพื่อไม่ให้ต้องใช้ข้อมูลเชื่อมต่อระบบจริง
 name: CI
 
 on:
@@ -16,6 +15,9 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_ANON_KEY: ci-placeholder-key
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +37,3 @@ jobs:
 
       - name: build (tsc + vite)
         run: npm run build
-        env:
-          VITE_SUPABASE_URL: https://example.supabase.co
-          VITE_SUPABASE_ANON_KEY: ci-placeholder-key
