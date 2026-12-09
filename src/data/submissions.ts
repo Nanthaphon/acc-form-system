@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { cached, MINUTE } from '../shared/cache'
 import type { Submission, SubmissionSummary, SubmissionStatus, DocSignature, SignatureBlock } from '../types/schema'
-import { formatDocNumber, reviseDocNumber } from '../shared/docNumber'
+import { companyDocSeries, docNumberPeriod, formatDocNumber, isCompanyDocNumber, reviseDocNumber } from '../shared/docNumber'
 import { addVersion } from './versions'
 import { deleteAttachmentFiles } from './attachments'
 import { notifyPendingSignChanged } from '../shared/pendingSignBus'
@@ -23,9 +23,11 @@ async function docNumberTaken(docNumber: string): Promise<boolean> {
 // document's, with its round of correction (…-R1). It spends none of the
 // month's running numbers: the corrected document is the same document put
 // right, not another claim.
-export async function createSubmission(dr: SubmissionDraft, docPrefix: string, editor?: Editor, keepNumber?: string): Promise<Submission> {
+export async function createSubmission(dr: SubmissionDraft, prefix: string | { companyFormCode: string }, editor?: Editor, keepNumber?: string): Promise<Submission> {
   const now = Date.now()
   const d = new Date(now)
+  const companySeries = typeof prefix !== 'string'
+  const docPrefix = typeof prefix === 'string' ? prefix : prefix.companyFormCode
   let docNumber: string
   if (keepNumber) {
     docNumber = keepNumber
@@ -33,27 +35,29 @@ export async function createSubmission(dr: SubmissionDraft, docPrefix: string, e
     // the next round rather than put the number on two documents.
     for (let i = 0; i < 20 && await docNumberTaken(docNumber); i++) docNumber = reviseDocNumber(docNumber)
   } else {
-    // Reset the running number each month: use a per-form, per-month counter key.
-    const period = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`
-    const { data: seq, error } = await supabase.rpc('next_doc_number', { form_type: `${dr.formType}:${period}` })
+    const key = companySeries ? companyDocSeries(docPrefix, d) : `${dr.formType}:${docNumberPeriod(d)}`
+    const { data: seq, error } = await supabase.rpc('next_doc_number', { form_type: key })
     if (error) throw error
-    docNumber = formatDocNumber(docPrefix, d, seq as number)
+    docNumber = formatDocNumber(docPrefix, d, seq as number, companySeries)
   }
-  const row = { ...dr, docNumber, createdAt: now, updatedAt: now, printCount: 0, lastPrintedAt: null }
+  const header = { ...dr.header, issuedFormCode: docPrefix }
+  const row = { ...dr, header, docNumber, createdAt: now, updatedAt: now, printCount: 0, lastPrintedAt: null }
   const { data, error: e2 } = await supabase.from('submissions').insert(row).select().single()
   if (e2) throw e2
   const created = data as Submission
   // Record version 1 (best-effort — don't fail the create if history insert fails).
   try {
-    await addVersion(created.id, { header: dr.header, items: dr.items, totals: dr.totals },
+    await addVersion(created.id, { header, items: dr.items, totals: dr.totals },
       editor?.uid ?? dr.createdBy, editor?.name ?? `${dr.header.firstName} ${dr.header.lastName}`.trim())
   } catch { /* ignore */ }
   return created
 }
 export async function updateSubmission(id: string, s: Submission, editor?: Editor): Promise<void> {
   const before = await getSubmission(id)
+  const header = { ...s.header, issuedFormCode: before?.header.issuedFormCode }
+  if (before && isCompanyDocNumber(before.docNumber)) header.companyId = before.header.companyId
   const { data: saved, error } = await supabase.from('submissions')
-    .update({ header: s.header, items: s.items, totals: s.totals, updatedAt: Date.now() })
+    .update({ header, items: s.items, totals: s.totals, updatedAt: Date.now() })
     .eq('id', id)
     .select('id')
   if (error) throw error
@@ -62,11 +66,11 @@ export async function updateSubmission(id: string, s: Submission, editor?: Edito
   if (!saved?.length) throw new Error('บันทึกไม่ได้ — เอกสารนี้อาจถูกลบ ถูกเซ็นแล้ว หรือไม่ใช่เอกสารของคุณ')
   // Add a version only when the content actually changed.
   const changed = !before
-    || JSON.stringify(before.header) !== JSON.stringify(s.header)
+    || JSON.stringify(before.header) !== JSON.stringify(header)
     || JSON.stringify(before.items) !== JSON.stringify(s.items)
     || JSON.stringify(before.totals) !== JSON.stringify(s.totals)
   if (changed) {
-    try { await addVersion(id, { header: s.header, items: s.items, totals: s.totals }, editor?.uid ?? '', editor?.name ?? '') }
+    try { await addVersion(id, { header, items: s.items, totals: s.totals }, editor?.uid ?? '', editor?.name ?? '') }
     catch { /* ignore */ }
   }
 }

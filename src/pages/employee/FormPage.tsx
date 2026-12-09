@@ -25,12 +25,21 @@ import OwnSignatureToggle from '../../components/OwnSignatureToggle'
 import { Spinner } from '../../components/Spinner'
 import { formatDateTime } from '../../shared/date'
 import { clearFormDraft, draftStillCurrent, formDraftKey, readFormDraft, writeFormDraft } from '../../shared/formDraft'
-import { reviseDocNumber } from '../../shared/docNumber'
+import { isCompanyDocNumber, reviseDocNumber } from '../../shared/docNumber'
+import { resolveFormCode, usesCompanyFormCode } from '../../shared/formCode'
 import { cleanHeader, cleanRow } from '../../shared/cleanText'
 
 // The form's content as one comparable string — a draft is whatever differs
 // from what the form held when it finished loading.
 const snapshot = (header: ExpenseHeader, items: ExpenseRow[]) => JSON.stringify({ header, items })
+
+function preserveIssuedHeader(next: ExpenseHeader, original: ExpenseHeader, companyLocked: boolean): ExpenseHeader {
+  return {
+    ...next,
+    companyId: companyLocked ? original.companyId : next.companyId,
+    issuedFormCode: original.issuedFormCode,
+  }
+}
 
 export default function FormPage() {
   const { id, formType } = useParams()
@@ -66,6 +75,10 @@ export default function FormPage() {
     position: profile?.position ?? '', job: profile?.defaultJob ?? '',
   })
   const [items, setItems] = useState<ExpenseRow[]>([emptyRow(EXPENSE_CLAIM_DEFAULTS.columns)])
+  const selectedCompany = company?.id === header.companyId ? company : null
+  const companyLocked = !!revising || isCompanyDocNumber(docNumber)
+  const useCompanyCode = !savedId && !revising && usesCompanyFormCode(settings)
+  const previewFormCode = useCompanyCode ? resolveFormCode(settings, selectedCompany) ?? '' : settings.formCode
 
   function buildTotals(): ExpenseTotals {
     const subtotal = taxSubtotal(settings.columns, items)
@@ -120,11 +133,13 @@ export default function FormPage() {
       if (!s) return
       const fs = await getFormSettings(s.formType)
       const items = adoptDocumentWht(fs.columns, s.header, s.items)
-      const header = whtInTable(fs.columns) && s.header.whtRate ? { ...s.header, whtRate: 0 } : s.header
+      const correcting = !!reviseId && !s.voided
+      const header = { ...s.header, issuedFormCode: correcting ? s.header.issuedFormCode ?? fs.formCode : undefined }
+      if (whtInTable(fs.columns) && header.whtRate) header.whtRate = 0
       setHeader(header); setItems(items) // copy content only — new number is assigned on save
       // A correction keeps the original's receipts (copied over on save); one
       // already cancelled is simply copied.
-      if (reviseId && !s.voided) { setRevising({ id: s.id, docNumber: s.docNumber }); setAttachments(s.attachments ?? []) }
+      if (correcting) { setRevising({ id: s.id, docNumber: s.docNumber }); setAttachments(s.attachments ?? []) }
       setLoaded({ header, items, updatedAt: 0 })
       setSettings(fs)
     })
@@ -147,9 +162,15 @@ export default function FormPage() {
     if (!d) return
     // Saved over since, or nothing in it the form does not already hold: not worth restoring.
     if (!draftStillCurrent(d, loaded.updatedAt) || snapshot(d.header, d.items) === baseline.current) { clearFormDraft(draftKey); return }
-    setHeader(d.header); setItems(d.items); setRestoredAt(d.savedAt)
-  }, [loaded, draftKey])
-  useEffect(() => { if (header.companyId) getCompany(header.companyId).then(setCompany) }, [header.companyId])
+    setHeader(preserveIssuedHeader(d.header, loaded.header, companyLocked)); setItems(d.items); setRestoredAt(d.savedAt)
+  }, [loaded, draftKey, companyLocked])
+  useEffect(() => {
+    let current = true
+    if (header.companyId) {
+      getCompany(header.companyId).then(c => { if (current) setCompany(c) })
+    } else setCompany(null)
+    return () => { current = false }
+  }, [header.companyId])
   useEffect(() => { listCompanies().then(setCompanies) }, [])
 
   // Saving and printing are one button: people printed a filled-in form and
@@ -261,9 +282,9 @@ export default function FormPage() {
     try {
       // Stored: the draft has done its job. Settled before a new document's id
       // moves the draft onto that document, so nothing is kept for it twice.
-      const settleDraft = () => {
+      const settleDraft = (savedHeader = header) => {
         clearFormDraft(draftKey)
-        baseline.current = snapshot(header, items)
+        baseline.current = snapshot(savedHeader, items)
         setRestoredAt(null); setDraftSavedAt(null)
       }
       // Stored without the blank space pasted values carry at their ends.
@@ -273,16 +294,26 @@ export default function FormPage() {
         if (existing) await updateSubmission(savedId, { ...existing, ...stored, totals }, editor)
         settleDraft()
       } else {
+        const chosen = useCompanyCode && !selectedCompany && header.companyId
+          ? await getCompany(header.companyId) : selectedCompany
+        const formCode = header.issuedFormCode ?? resolveFormCode(settings, chosen)
+        if (formCode === undefined) {
+          throw new Error(header.companyId
+            ? 'ใช้รหัสตามบริษัทไม่ได้ กรุณาให้ผู้ดูแลตรวจสอบรหัสฟอร์มและอักษรนำของบริษัท'
+            : 'กรุณาเลือกบริษัทก่อนบันทึก')
+        }
         const created = await createSubmission({
           formType: settings.formType, ...stored, totals,
           createdBy: profile!.uid, createdByEmployeeId: profile!.employeeId,
           // Correcting a signed document: the new one carries that document's
           // number with the round of correction (…-R1), so the two read as one
           // document put right rather than two claims.
-        }, settings.formCode || '', editor, revising ? reviseDocNumber(revising.docNumber) : undefined)
+        }, useCompanyCode ? { companyFormCode: formCode } : formCode, editor, revising ? reviseDocNumber(revising.docNumber) : undefined)
         subId = created.id
         addNewDoc(profile!.uid, created.id)   // counted on the ประวัติ menu until the history is opened
-        settleDraft()
+        const issuedHeader = { ...header, issuedFormCode: formCode }
+        settleDraft(issuedHeader)
+        setHeader(issuedHeader)
         setSavedId(created.id); setDocNumber(created.docNumber); setCreatedAt(created.createdAt || Date.now())
       }
       setVersionRefresh(n => n + 1)
@@ -315,7 +346,7 @@ export default function FormPage() {
   }
 
   function handleRestore(v: SubmissionVersion) {
-    setHeader(v.header); setItems(v.items); setShowPreview(false)
+    setHeader(preserveIssuedHeader(v.header, header, companyLocked)); setItems(v.items); setShowPreview(false)
     uiAlert(`ดึงเนื้อหาเวอร์ชัน ${v.version} กลับมาแล้ว — ตรวจสอบแล้วกด "บันทึกและพิมพ์" เพื่อสร้างเป็นเวอร์ชันใหม่`)
   }
 
@@ -360,7 +391,7 @@ export default function FormPage() {
   function discardDraft() {
     if (!loaded) return
     clearFormDraft(draftKey)
-    setHeader(loaded.header); setItems(loaded.items); setRestoredAt(null)
+    setHeader(preserveIssuedHeader(loaded.header, header, companyLocked)); setItems(loaded.items); setRestoredAt(null)
   }
   // The sheet shows the signature the requester has chosen to put on before it
   // is actually there — "บันทึกและพิมพ์" signs it, today — and no longer shows
@@ -444,7 +475,7 @@ export default function FormPage() {
         </button>
         {/* Everything typed into: shut on a frozen document, so nothing can be
             typed there that will not be kept. */}
-        <fieldset disabled={frozen} className="m-0 min-w-0 space-y-4 border-0 p-0">
+        <fieldset disabled={frozen || saving} className="m-0 min-w-0 space-y-4 border-0 p-0">
         {!showPreview && (
           <div className={ui.card}>
             <label className={ui.label}>บริษัท</label>
@@ -452,12 +483,14 @@ export default function FormPage() {
               ariaLabel="บริษัท"
               className={ui.input}
               value={header.companyId}
+              disabled={companyLocked}
+              title={companyLocked ? 'เอกสารนี้ใช้หัวบริษัทตามเลขที่ออกไว้' : undefined}
               onChange={v => setHeader({ ...header, companyId: v })}
               options={[...(header.companyId ? [] : [{ value: '', label: 'เลือกบริษัท', disabled: true }]), ...companies.map(c => ({ value: c.id, label: c.name }))]}
             />
           </div>
         )}
-        {!showPreview && <ExpenseClaimForm formName={settings.name || settings.title} header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={company?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} />}
+        {!showPreview && <ExpenseClaimForm formName={settings.name || settings.title} header={header} items={items} onHeaderChange={setHeader} onItemsChange={setItems} companyName={selectedCompany?.name} columns={settings.columns} categories={settings.categories} headerFields={settings.headerFields} introText={settings.introText} bodyText={settings.bodyText} requesterTitle={settings.requesterTitle} itemsTitle={settings.itemsTitle} showSeq={settings.showSeq !== false} seqWidth={seqColumnWidth(settings)} />}
         {!showPreview && (
           <AttachmentsField
             saved={attachments}
@@ -474,7 +507,7 @@ export default function FormPage() {
         </fieldset>
       </div>
       <div className={showPreview ? '' : 'hidden print:block'}>
-        <ExpenseClaimPreview company={company} header={header} items={items} docNumber={docNumber} settings={settings} signatures={sheetSigs} voided={!!voided} replacedBy={voided?.replacedByNumber} createdAt={createdAt ?? Date.now()} />
+        <ExpenseClaimPreview company={selectedCompany} header={header} items={items} docNumber={docNumber} settings={{ ...settings, formCode: previewFormCode }} signatures={sheetSigs} voided={!!voided} replacedBy={voided?.replacedByNumber} createdAt={createdAt ?? Date.now()} />
       </div>
       {!frozen && isMine && requesterBlock && (
         <div className="no-print mt-4">
@@ -512,7 +545,7 @@ export default function FormPage() {
             submissionId={savedId}
             columns={settings.columns}
             settings={settings}
-            company={company}
+            company={selectedCompany}
             refreshKey={versionRefresh}
             canRestore={true}
             onRestore={handleRestore}

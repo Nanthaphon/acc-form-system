@@ -3,7 +3,7 @@ import { EXPENSE_CLAIM_DEFAULTS, formSignatureBlocks, seqColumnWidth, showSeqCol
 import type { SignatureBlock as SigBlock, DocSignature } from '../../types/schema'
 import { isTextCol } from '../../types/schema'
 import { computeRow, computeColumnTotals, grandTotal, paginateRows, printBodyMm, rowHasNumbers, rowHeightMm, rowLines, visibleColumns, printWidthsMm, retLines, whtLines, PRINT_TABLE_MM } from './calc'
-import { discountLines, documentSummary } from './summary'
+import { columnAmountWords, discountLines, documentSummary } from './summary'
 import { bahtText } from '../../shared/bahttext'
 import { formatMoney as money } from '../../shared/money'
 import { formatDate, formatIsoDate } from '../../shared/date'
@@ -18,6 +18,7 @@ interface Props { company: Company | null; header: ExpenseHeader; items: Expense
 
 const DEFAULT_ADDRESS =
   '1252/1 อาคารทรูทาวเวอร์ อาคาร 2 ชั้น 6 ถนนพัฒนาการ แขวงสวนหลวง เขตสวนหลวง กรุงเทพฯ'
+const AMOUNT_WORDS_BOX = 'mt-2 break-words border border-black px-2 py-1 text-center'
 
 // How many rows fit on a sheet is decided by how tall they print — see
 // paginateRows and PRINT_ROWS_PER_PAGE in calc. Rows beyond the first sheet
@@ -63,6 +64,7 @@ function SignatureBlock({ label, sig }: { label: string; sig?: DocSignature }) {
 
 export default function ExpenseClaimPreview({ company, header: given, items, settings = EXPENSE_CLAIM_DEFAULTS, signatures, voided, replacedBy, createdAt }: Props) {
   const cols = settings.columns
+  const formCode = given.issuedFormCode ?? settings.formCode
   // The figures under the table — shared with the Excel export (see summary).
   const { header, tax, bases, scopes, tableWht, taxedAgain, onNet, hasTax, lines: summaryLines } = documentSummary(cols, given, items)
   const vcols = visibleColumns(cols)
@@ -75,6 +77,7 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
     return filled ? money(Number(raw) || 0) : ' '
   }
   const columnTotals = computeColumnTotals(cols, items)
+  const amountWordsLines = columnAmountWords(cols, columnTotals)
   // Which lines a tax was charged on is chosen on the fill-in screen and kept
   // with the document, but not printed: the sheet keeps its own columns, and
   // the summary says what each tax was worked out from and on how many lines.
@@ -98,6 +101,7 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
   // Forms with no numeric/calc columns (e.g. a work-report) have nothing to sum,
   // so hide the grand-total row and the amount-in-words box.
   const hasNumericCols = firstNumericIdx >= 0
+  const showNetInWords = hasNumericCols && settings.showAmountWords !== false && amountWordsLines.length === 0
 
   // Signature blocks (configured per form), laid out in rows of 3.
   const sigBlocks = formSignatureBlocks(settings)
@@ -135,7 +139,8 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
         + (!header.whtRate ? 0 : scopes.wht === 'rows' ? Math.max(1, whtLines(bases, header.whtRate).length) : 1)
         + (taxedAgain ? 1 + (onNet?.vat ? 1 : 0) + (onNet?.whtRate ? 1 : 0) : 0)
       : 0,
-    showAmountWords: hasNumericCols && settings.showAmountWords !== false,
+    showAmountWords: showNetInWords,
+    columnAmountWordsLines: amountWordsLines.reduce((n, line) => n + rowLines([PRINT_TABLE_MM - 6], [line.text]), 0),
     signatureRows: sigRows.length,
     noteLines: notes.length ? notes.length + 1 : 0,
   }
@@ -203,10 +208,10 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
             </div>
             <div className="mt-2 border-t-2 border-black" />
             {/* วันที่ (the day the document was made) + รหัสฟอร์ม, at the right under the rule */}
-            {(settings.formCode || createdAt) && (
+            {(formCode || createdAt) && (
               <div className="mt-1 flex justify-end gap-8">
                 {createdAt ? <span>วันที่ {formatDate(createdAt)}</span> : null}
-                {settings.formCode && <span>{settings.formCode}</span>}
+                {formCode && <span>{formCode}</span>}
               </div>
             )}
 
@@ -307,13 +312,17 @@ export default function ExpenseClaimPreview({ company, header: given, items, set
             )}
 
             {/* เป็นจำนวนเงิน (ซ่อนถ้าไม่มีคอลัมน์ตัวเลข หรือปิดการแสดง) */}
-            {hasNumericCols && settings.showAmountWords !== false && (
-              <div className="mt-2 border border-black px-2 py-1 text-center">
+            {showNetInWords && (
+              <div className={AMOUNT_WORDS_BOX}>
                 {!multiPage ? <>เป็นจำนวนเงิน &nbsp; {bahtWords}</>
                   : isLast ? <>เป็นจำนวนเงินรวมทุกหน้า &nbsp; {bahtWords}</>
                   : <>เป็นจำนวนเงินหน้านี้ &nbsp; {bahtText(grandTotal(cols, pageItems))}</>}
               </div>
             )}
+
+            {isLast && amountWordsLines.map(line => (
+              <div key={line.key} className={AMOUNT_WORDS_BOX}>{line.text}</div>
+            ))}
 
             {/* ข้อความรับรอง / คำประกาศ (ถ้ามี) */}
             {settings.bodyText?.trim() && (

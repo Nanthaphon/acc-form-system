@@ -47,7 +47,7 @@ describe('FormSettingsPage', () => {
     show()
     await waitFor(() => expect(screen.getByText('คอลัมน์ตาราง')).toBeInTheDocument())
     for (const t of ['ข้อมูลทั่วไป', 'หน้ากรอกของพนักงาน', 'คอลัมน์ตาราง', 'ข้อความในเอกสาร',
-                     'ช่องลายเซ็น', 'หมวดค่าใช้จ่าย', 'หมายเหตุท้ายเอกสาร', 'โลโก้บริษัท']) {
+                     'ช่องลายเซ็น', 'หมวดค่าใช้จ่าย', 'หมายเหตุท้ายเอกสาร', 'หัวบริษัทและอักษรนำรหัสฟอร์ม']) {
       expect(sectionFor(t)).toBeInstanceOf(HTMLDetailsElement)
     }
   })
@@ -58,7 +58,7 @@ describe('FormSettingsPage', () => {
     expect(sectionFor('ข้อมูลทั่วไป').open).toBe(true)
     expect(sectionFor('คอลัมน์ตาราง').open).toBe(true)
     for (const t of ['หน้ากรอกของพนักงาน', 'ข้อความในเอกสาร', 'ช่องลายเซ็น',
-                     'หมวดค่าใช้จ่าย', 'หมายเหตุท้ายเอกสาร', 'โลโก้บริษัท']) {
+                     'หมวดค่าใช้จ่าย', 'หมายเหตุท้ายเอกสาร', 'หัวบริษัทและอักษรนำรหัสฟอร์ม']) {
       expect(sectionFor(t).open).toBe(false)
     }
   })
@@ -254,4 +254,49 @@ describe('FormSettingsPage — withholding worked out in the table', () => {
     const saved = vi.mocked(updateFormSettings).mock.calls[0][0] as FormSettings
     expect(saved.columns[3].calc).toEqual({ op: 'whtRow', a: 'amount' })
   })
+})
+
+it('saves the zero floor on a subtraction without changing its operands', async () => {
+  vi.mocked(getFormSettings).mockResolvedValueOnce({
+    ...settings,
+    columns: [
+      { key: 'paid', label: 'ยอดที่โอนจริง', type: 'number' },
+      { key: 'due', label: 'ยอดที่ถูกต้อง', type: 'number' },
+      { key: 'pay', label: 'จ่ายพีซีเพิ่ม', type: 'calc', calc: { op: 'subtract', operands: ['due', 'paid'] } },
+    ],
+  })
+  show()
+  await screen.findByDisplayValue('จ่ายพีซีเพิ่ม')
+  const floor = screen.getByRole('checkbox', { name: 'ถ้าผลติดลบ ให้เป็น 0' })
+  expect(floor).not.toBeChecked()
+  fireEvent.click(floor)
+  expect(floor).toBeChecked()
+  fireEvent.click(screen.getByRole('button', { name: /บันทึกฟอร์ม/ }))
+  await waitFor(() => expect(updateFormSettings).toHaveBeenCalled())
+  expect(vi.mocked(updateFormSettings).mock.calls[0][0].columns[2].calc).toMatchObject({
+    op: 'subtract', operands: ['due', 'paid'], floorAtZero: true,
+  })
+})
+
+it('chooses the amount-in-words format on each column without changing its calculation', async () => {
+  vi.mocked(getFormSettings).mockResolvedValueOnce({
+    ...settings,
+    columns: [
+      { key: 'paid', label: 'ยอดโอนผิด', type: 'number' },
+      { key: 'due', label: 'ยอดที่ถูกต้อง', type: 'number' },
+      { key: 'pay', label: 'จ่ายเพิ่ม', type: 'calc', isTotal: true, calc: { op: 'subtract', operands: ['due', 'paid'], floorAtZero: true } },
+      { key: 'refund', label: 'รอโอนคืน', type: 'number' },
+    ],
+  })
+  show()
+  await screen.findByDisplayValue('รอโอนคืน')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'แสดงยอดรวมเป็นตัวอักษร จ่ายเพิ่ม' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'แสดงยอดรวมเป็นตัวอักษร รอโอนคืน' }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'รูปแบบจำนวนเงิน รอโอนคืน' }), { target: { value: 'plain' } })
+  fireEvent.click(screen.getByRole('button', { name: /บันทึกฟอร์ม/ }))
+  await waitFor(() => expect(updateFormSettings).toHaveBeenCalled())
+  expect(vi.mocked(updateFormSettings).mock.calls[0][0].columns.slice(2)).toMatchObject([
+    { key: 'pay', isTotal: true, amountWordsMode: 'column', calc: { op: 'subtract', operands: ['due', 'paid'], floorAtZero: true } },
+    { key: 'refund', amountWordsMode: 'plain' },
+  ])
 })

@@ -6,6 +6,8 @@ import { cancelSigning, createSubmission, getSubmission, incrementPrint, signBlo
 import { copyAttachmentsTo, saveAttachmentList } from '../../data/attachments'
 import { EXPENSE_CLAIM_DEFAULTS } from '../../types/schema'
 import type { Submission } from '../../types/schema'
+import { getCompany, listCompanies } from '../../data/companies'
+import { getFormSettings } from '../../data/formSettings'
 
 // Saving and printing are one button. People printed a filled-in form and
 // walked away, believing it was in the system — nothing had been saved, and
@@ -75,6 +77,30 @@ const fillAmount = async () => {
 }
 
 describe('one button saves, then prints', () => {
+  it('uses the selected company code in the preview and when issuing a new number', async () => {
+    vi.mocked(getFormSettings).mockResolvedValueOnce({ ...settings, formCode: 'GAC-6704-002', companyFormCode: true })
+    const globe = { id: 'globe', name: 'Globe Syndicate', address: '', formCodePrefix: 'G' }
+    const best = { id: 'besthrm', name: 'Besthrm', address: '', formCodePrefix: 'B' }
+    vi.mocked(getCompany).mockResolvedValueOnce(globe).mockResolvedValueOnce(best)
+    vi.mocked(listCompanies).mockResolvedValueOnce([globe, best])
+    openNew()
+    await fillAmount()
+    fireEvent.click(screen.getByRole('button', { name: 'ดูตัวอย่างเอกสาร' }))
+    expect(await screen.findByText('GAC-6704-002')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'กลับไปแก้ไข' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'บริษัท' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Besthrm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ดูตัวอย่างเอกสาร' }))
+    expect(await screen.findByText('BAC-6704-002')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /บันทึกและพิมพ์/ }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    expect(createSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({ header: expect.objectContaining({ companyId: 'besthrm' }) }),
+      { companyFormCode: 'BAC-6704-002' }, expect.anything(), undefined,
+    )
+    expect(screen.getByText('BAC-6704-002')).toBeInTheDocument()
+  })
+
   it('there is no print button that skips saving', async () => {
     openNew()
     await screen.findByRole('button', { name: /บันทึกและพิมพ์/ })

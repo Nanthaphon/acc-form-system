@@ -8,11 +8,13 @@ import type { Company, FormSettings, FormColumn, ColumnType, CalcDef, ExpenseHea
 import { EXPENSE_CLAIM_DEFAULTS, calcOperands, formSignatureBlocks, formAccessGroups, MAX_SIGNATURE_BLOCKS, DEFAULT_REQUESTER_TITLE, DEFAULT_ITEMS_TITLE, SEQ_COLUMN_WIDTH, seqColumnWidth, showSeqColumn, isTextCol } from '../../types/schema'
 import ExpenseClaimPreview from '../../features/expense-claim/ExpenseClaimPreview'
 import { mmToPct, printWidthsMm, wholePctWidth, PRINT_TABLE_MM } from '../../features/expense-claim/calc'
+import { columnAmountWordsMode } from '../../features/expense-claim/summary'
 import PercentWidthInput from '../../components/PercentWidthInput'
 import MultiSelect from '../../components/MultiSelect'
 import { ui, PageHeader, Badge } from '../../components/ui'
 import { getFormSettings, updateFormSettings } from '../../data/formSettings'
-import { listCompanies, updateCompanyLogo } from '../../data/companies'
+import { listCompanies, updateCompanyFormCodePrefix, updateCompanyLogo } from '../../data/companies'
+import { resolveFormCode, usesCompanyFormCode } from '../../shared/formCode'
 import TemplateTextarea from '../../components/TemplateTextarea'
 import GrowTextarea from '../../components/GrowTextarea'
 import { listAccessGroups } from '../../data/accessGroups'
@@ -60,6 +62,7 @@ function sampleRow(cols: FormColumn[]): ExpenseRow {
 // What a setting is called on this screen, so one the database cannot store
 // yet can be named rather than reported as a column of a table nobody sees.
 const SETTING_NAMES: Record<string, string> = {
+  companyFormCode: 'รหัสฟอร์มตามบริษัท',
   showSeq: 'การติ๊กแสดง/ไม่แสดงคอลัมน์ลำดับ',
   seqWidth: 'ความกว้างคอลัมน์ลำดับ',
   columns: 'คอลัมน์ตาราง',
@@ -108,6 +111,7 @@ export default function FormSettingsPage() {
   const { formType = 'expense-claim' } = useParams()
   const [settings, setSettings] = useState<FormSettings>(EXPENSE_CLAIM_DEFAULTS)
   const [companies, setCompanies] = useState<Company[]>([])
+  const [savingCompanyPrefix, setSavingCompanyPrefix] = useState(false)
   const [groups, setGroups] = useState<AccessGroup[]>([])
   const [saving, setSaving] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
@@ -340,6 +344,10 @@ export default function FormSettingsPage() {
     // Saving what is on screen before the form arrived would write the built-in
     // defaults over the real configuration.
     if (!loaded) { uiAlert('ยังโหลดฟอร์มนี้ไม่สำเร็จ — รีเฟรชหน้าก่อนบันทึก', { title: 'บันทึกไม่ได้' }); return }
+    if (usesCompanyFormCode(settings) && !/^[A-Z]/i.test(settings.formCode.trim())) {
+      uiAlert('รหัสฟอร์มตามบริษัทต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ เช่น GAC-6704-002', { title: 'บันทึกไม่ได้' })
+      return
+    }
     if (widthsOver) {
       uiAlert(`ความกว้างคอลัมน์รวม ${mmToPct(setWidthMm)}% เกิน 100% — ลดช่องที่เป็นสีแดงให้รวมไม่เกิน 100% ก่อนบันทึก`, { title: 'บันทึกไม่ได้' })
       return
@@ -400,8 +408,23 @@ export default function FormSettingsPage() {
     try { await updateCompanyLogo(company.id, null); loadCompanies() }
     catch { uiAlert('ลบโลโก้ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง') }
   }
+  async function saveCompanyPrefix(company: Company, value: string) {
+    const formCodePrefix = value.trim().toUpperCase() || null
+    if ((company.formCodePrefix ?? null) === formCodePrefix || savingCompanyPrefix) return
+    setSavingCompanyPrefix(true)
+    try {
+      await updateCompanyFormCodePrefix(company.id, formCodePrefix)
+      setCompanies(list => list.map(c => c.id === company.id ? { ...c, formCodePrefix } : c))
+      uiAlert('บันทึกอักษรนำของบริษัทแล้ว', { tone: 'success' })
+    } catch (e) {
+      uiAlert(dbErrorMessage(e), { title: 'บันทึกอักษรนำไม่สำเร็จ' })
+    } finally {
+      setSavingCompanyPrefix(false)
+    }
+  }
 
   const columns = settings.columns
+  const hasColumnAmountWords = columns.some(col => columnAmountWordsMode(col))
   const visibleCount = columns.filter(c => !c.hidden).length
   const showSeq = showSeqColumn(settings)
   // Widths are set as shares of the table (100% = the whole sheet), kept as
@@ -463,7 +486,7 @@ export default function FormSettingsPage() {
 
       {showPreview && (
         <div className="scroll-slim overflow-x-auto rounded-xl border border-stone-200 bg-stone-50 p-4">
-          <ExpenseClaimPreview company={previewCompany} header={previewHeader} items={previewItems} docNumber={settings.formCode || 'GAC6709-003'} settings={settings} createdAt={Date.now()} />
+          <ExpenseClaimPreview company={previewCompany} header={previewHeader} items={previewItems} docNumber="" settings={{ ...settings, formCode: resolveFormCode(settings, previewCompany) ?? '' }} createdAt={Date.now()} />
         </div>
       )}
 
@@ -484,6 +507,10 @@ export default function FormSettingsPage() {
           <Field label="เรียน">
             <input className={ui.input} value={settings.attention} onChange={e => setField('attention', e.target.value)} />
           </Field>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700 sm:col-span-2 lg:col-span-4">
+            <input type="checkbox" checked={usesCompanyFormCode(settings)} onChange={e => setField('companyFormCode', e.target.checked)} />
+            เปลี่ยนอักษรตัวแรกของรหัสฟอร์มตามหัวบริษัท
+          </label>
           <div className="sm:col-span-2">
             <Field label="กลุ่มที่เห็นฟอร์มนี้">
               {groups.length === 0 ? (
@@ -621,108 +648,153 @@ export default function FormSettingsPage() {
             const isPercent = col.calc?.op === 'percent'
             const isWhtRow = col.calc?.op === 'whtRow'
             const operands = col.calc ? calcOperands(col.calc) : []
+            const wordsMode = columnAmountWordsMode(col)
+            const columnLabel = col.label.trim() || `คอลัมน์ ${i + 1}`
             return (
-              <div key={i} className={`rounded-lg border border-stone-200 p-2 ${col.hidden ? 'bg-stone-50' : 'bg-white'}`}>
-                <div className="flex flex-wrap items-center gap-2">
+              <div key={col.key} className={`min-w-0 rounded-xl border border-stone-200 p-3 ${col.hidden ? 'bg-stone-50' : 'bg-white'}`}>
+                <div className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-2 xl:grid-cols-[1.75rem_minmax(0,1fr)_6rem_10rem_8.5rem_8.75rem]">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-clay-50 text-xs font-semibold text-clay-600">{i + 1}</span>
                   <GrowTextarea
-                    className={`${ui.inputSm} min-w-[150px] flex-1`}
+                    className={`${ui.inputSm} w-full min-w-0`}
                     placeholder="ชื่อคอลัมน์"
                     title="กด Enter เพื่อขึ้นบรรทัดใหม่ในหัวตาราง"
                     value={col.label}
                     onChange={v => patchColumn(i, { label: v })}
                   />
-                  <select className={ui.inputSm} title="ชนิดข้อมูล" value={col.type} onChange={e => changeType(i, e.target.value as ColumnType)}>
-                    <option value="text">ข้อความ</option>
-                    <option value="number">ตัวเลข</option>
-                    <option value="date">วันที่</option>
-                    <option value="select">ตัวเลือก</option>
-                    <option value="calc">คำนวณ</option>
-                  </select>
-                  <label className="flex items-center gap-1 text-xs text-stone-500" title="ส่วนแบ่งของความกว้างตาราง (ทั้งตาราง = 100%) · เว้นว่าง = แบ่งส่วนที่เหลือให้อัตโนมัติ">
-                    กว้าง (%)
-                    <PercentWidthInput
-                      ariaLabel={`ความกว้างคอลัมน์ ${i + 1} (%)`}
-                      placeholder={autoPct(col) !== null ? `อัตโนมัติ ${autoPct(col)}%` : 'อัตโนมัติ'}
-                      mm={col.width}
-                      maxPct={roomPct(col.hidden ? 0 : col.width ?? 0)}
-                      over={widthsOver && !col.hidden}
-                      onChange={mm => patchColumn(i, { width: mm })}
-                      className={`${ui.inputSm} w-[124px]`}
-                    />
-                  </label>
-                  <label className="flex cursor-pointer select-none items-center gap-1.5 text-sm text-stone-700" title="เอาออกจากเอกสารโดยไม่ต้องลบคอลัมน์">
-                    <input type="checkbox" checked={!col.hidden} onChange={() => toggleVisible(i)} />
-                    แสดง
-                  </label>
-                  {!isTextCol(col.type) && (
-                    <label
-                      className="flex cursor-pointer select-none items-center gap-1.5 text-sm text-stone-700"
-                      title="ยอดรวมของเอกสาร — ใช้คิด VAT หัก ณ ที่จ่าย ยอดสุทธิ และจำนวนเงินตัวอักษร"
-                    >
-                      <input type="radio" name="docTotalColumn" checked={!!col.isTotal} onChange={() => setTotalColumn(i)} />
-                      ยอดรวม
+                  <div className="col-span-2 grid grid-cols-2 items-center gap-2 xl:contents">
+                    <select className={`${ui.inputSm} w-full min-w-0`} title="ชนิดข้อมูล" value={col.type} onChange={e => changeType(i, e.target.value as ColumnType)}>
+                      <option value="text">ข้อความ</option>
+                      <option value="number">ตัวเลข</option>
+                      <option value="date">วันที่</option>
+                      <option value="select">ตัวเลือก</option>
+                      <option value="calc">คำนวณ</option>
+                    </select>
+                    <label className="flex min-w-0 items-center gap-1 whitespace-nowrap text-xs text-stone-500 [&>span]:min-w-0 [&>span]:flex-1" title="ส่วนแบ่งของความกว้างตาราง (ทั้งตาราง = 100%) · เว้นว่าง = แบ่งส่วนที่เหลือให้อัตโนมัติ">
+                      กว้าง (%)
+                      <PercentWidthInput
+                        ariaLabel={`ความกว้างคอลัมน์ ${i + 1} (%)`}
+                        placeholder={autoPct(col) !== null ? `อัตโนมัติ ${autoPct(col)}%` : 'อัตโนมัติ'}
+                        mm={col.width}
+                        maxPct={roomPct(col.hidden ? 0 : col.width ?? 0)}
+                        over={widthsOver && !col.hidden}
+                        onChange={mm => patchColumn(i, { width: mm })}
+                        className={`${ui.inputSm} w-full min-w-0`}
+                      />
                     </label>
-                  )}
-                  <div className="ml-auto flex items-center gap-1">
-                    <button className={iconBtn} onClick={() => moveColumn(i, -1)} disabled={i === 0} title="เลื่อนขึ้น"><ChevronUp size={16} /></button>
-                    <button className={iconBtn} onClick={() => moveColumn(i, 1)} disabled={i === columns.length - 1} title="เลื่อนลง"><ChevronDown size={16} /></button>
-                    <button className={iconBtn} onClick={() => insertColumnAt(i + 1)} title="แทรกคอลัมน์ถัดจากนี้"><Plus size={16} /></button>
-                    <button className={iconBtn} onClick={() => removeColumn(i)} title="ลบคอลัมน์"><Trash2 size={16} /></button>
+                    <div className="col-span-2 flex items-center gap-x-3 whitespace-nowrap sm:col-span-1">
+                      <label className="flex cursor-pointer select-none items-center gap-1.5 text-sm text-stone-700" title="เอาออกจากเอกสารโดยไม่ต้องลบคอลัมน์">
+                        <input type="checkbox" checked={!col.hidden} onChange={() => toggleVisible(i)} />
+                        แสดง
+                      </label>
+                      {!isTextCol(col.type) && (
+                        <label
+                          className="flex cursor-pointer select-none items-center gap-1.5 text-sm text-stone-700"
+                          title="ยอดรวมของเอกสาร — ใช้คิด VAT หัก ณ ที่จ่าย ยอดสุทธิ และจำนวนเงินตัวอักษร"
+                        >
+                          <input type="radio" name="docTotalColumn" checked={!!col.isTotal} onChange={() => setTotalColumn(i)} />
+                          ยอดรวม
+                        </label>
+                      )}
+                    </div>
+                    <div className="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
+                      <button className={iconBtn} onClick={() => moveColumn(i, -1)} disabled={i === 0} title="เลื่อนขึ้น"><ChevronUp size={16} /></button>
+                      <button className={iconBtn} onClick={() => moveColumn(i, 1)} disabled={i === columns.length - 1} title="เลื่อนลง"><ChevronDown size={16} /></button>
+                      <button className={iconBtn} onClick={() => insertColumnAt(i + 1)} title="แทรกคอลัมน์ถัดจากนี้"><Plus size={16} /></button>
+                      <button className={iconBtn} onClick={() => removeColumn(i)} title="ลบคอลัมน์"><Trash2 size={16} /></button>
+                    </div>
                   </div>
                 </div>
 
-                {col.type === 'calc' && brokenOperands(col).length > 0 && (
-                  <p className="mt-2 text-xs text-brick-600">
-                    สูตรนี้ยังอ้างถึงคอลัมน์ที่ไม่มีอยู่หรือยังไม่ได้เลือก ผลลัพธ์จะเป็น 0 ทุกแถว
-                  </p>
-                )}
-                {col.type === 'calc' && (
-                  <div className={`${subPanel} mt-2 flex flex-wrap items-center gap-2`}>
-                    <span className="text-xs text-stone-500">คำนวณจาก</span>
-                    <select className={ui.inputSm} value={col.calc?.op ?? 'multiply'} onChange={e => changeOp(i, e.target.value as CalcDef['op'])}>
-                      {(['multiply', 'subtract', 'add', 'divide', 'percent', 'whtRow'] as CalcDef['op'][]).map(op => <option key={op} value={op}>{OP_LABELS[op]}</option>)}
-                    </select>
-                    {isWhtRow ? (
-                      <>
-                        <select className={ui.inputSm} aria-label="คอลัมน์ที่ใช้คิดหัก ณ ที่จ่าย" value={operands[0] ?? ''} onChange={e => patchCalc(i, { a: e.target.value })}>
-                          <option value="">— เลือกคอลัมน์ —</option>
-                          {others.map(o => <option key={o.key} value={o.key}>{o.label || o.key}</option>)}
+                {!isTextCol(col.type) && (
+                  <div className={`${subPanel} mt-2 min-w-0 space-y-2`}>
+                    {col.type === 'calc' && (
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="shrink-0 text-xs font-medium text-stone-600">คำนวณจาก</span>
+                        <select className={`${ui.inputSm} min-w-0 max-w-full`} aria-label={`สูตร ${columnLabel}`} value={col.calc?.op ?? 'multiply'} onChange={e => changeOp(i, e.target.value as CalcDef['op'])}>
+                          {(['multiply', 'subtract', 'add', 'divide', 'percent', 'whtRow'] as CalcDef['op'][]).map(op => <option key={op} value={op}>{OP_LABELS[op]}</option>)}
                         </select>
-                        <span className="text-xs text-stone-500">× อัตราที่เลือกในแต่ละรายการ</span>
-                      </>
-                    ) : isPercent ? (
-                      <>
-                        <select className={ui.inputSm} value={operands[0] ?? ''} onChange={e => patchCalc(i, { a: e.target.value })}>
-                          <option value="">— เลือกคอลัมน์ —</option>
-                          {others.map(o => <option key={o.key} value={o.key}>{o.label || o.key}</option>)}
-                        </select>
-                        <input type="number" className={`${ui.inputSm} w-20 text-right`} value={col.calc?.percent ?? 0} onChange={e => patchCalc(i, { percent: Number(e.target.value) })} />
-                        <span className="text-xs text-stone-500">%</span>
-                      </>
-                    ) : (
-                      <>
-                        {operands.map((opKey, opIdx) => (
-                          <div key={opIdx} className="flex items-center gap-1.5">
-                            {opIdx > 0 && <span className="text-sm text-stone-500">{OP_SYMBOL[col.calc?.op ?? 'multiply']}</span>}
-                            <select className={ui.inputSm} value={opKey} onChange={e => setOperand(i, opIdx, e.target.value)}>
+                        {isWhtRow ? (
+                          <>
+                            <select className={`${ui.inputSm} min-w-0 max-w-full`} aria-label="คอลัมน์ที่ใช้คิดหัก ณ ที่จ่าย" value={operands[0] ?? ''} onChange={e => patchCalc(i, { a: e.target.value })}>
                               <option value="">— เลือกคอลัมน์ —</option>
                               {others.map(o => <option key={o.key} value={o.key}>{o.label || o.key}</option>)}
                             </select>
-                            <button
-                              type="button"
-                              className={iconBtn}
-                              onClick={() => removeOperand(i, opIdx)}
-                              disabled={operands.length <= 2}
-                              title="ลบค่านี้"
-                            ><X size={14} /></button>
-                          </div>
-                        ))}
-                        <button type="button" className={btnDashedSm} onClick={() => addOperand(i)}>
-                          <Plus size={14} /> เพิ่มค่า
-                        </button>
-                      </>
+                            <span className="text-xs text-stone-500">× อัตราที่เลือกในแต่ละรายการ</span>
+                          </>
+                        ) : isPercent ? (
+                          <>
+                            <select className={`${ui.inputSm} min-w-0 max-w-full`} value={operands[0] ?? ''} onChange={e => patchCalc(i, { a: e.target.value })}>
+                              <option value="">— เลือกคอลัมน์ —</option>
+                              {others.map(o => <option key={o.key} value={o.key}>{o.label || o.key}</option>)}
+                            </select>
+                            <input type="number" className={`${ui.inputSm} w-20 text-right`} value={col.calc?.percent ?? 0} onChange={e => patchCalc(i, { percent: Number(e.target.value) })} />
+                            <span className="text-xs text-stone-500">%</span>
+                          </>
+                        ) : (
+                          <>
+                            {operands.map((opKey, opIdx) => (
+                              <div key={opIdx} className="flex min-w-0 max-w-full items-center gap-1.5">
+                                {opIdx > 0 && <span className="text-sm text-stone-500">{OP_SYMBOL[col.calc?.op ?? 'multiply']}</span>}
+                                <select className={`${ui.inputSm} min-w-0 max-w-full`} value={opKey} onChange={e => setOperand(i, opIdx, e.target.value)}>
+                                  <option value="">— เลือกคอลัมน์ —</option>
+                                  {others.map(o => <option key={o.key} value={o.key}>{o.label || o.key}</option>)}
+                                </select>
+                                <button
+                                  type="button"
+                                  className={`${iconBtn} shrink-0`}
+                                  onClick={() => removeOperand(i, opIdx)}
+                                  disabled={operands.length <= 2}
+                                  title="ลบค่านี้"
+                                ><X size={14} /></button>
+                              </div>
+                            ))}
+                            <button type="button" className={btnDashedSm} onClick={() => addOperand(i)}>
+                              <Plus size={14} /> เพิ่มค่า
+                            </button>
+                          </>
+                        )}
+                      </div>
                     )}
+                    {col.type === 'calc' && brokenOperands(col).length > 0 && (
+                      <p className="text-xs text-brick-600">
+                        สูตรนี้ยังอ้างถึงคอลัมน์ที่ไม่มีอยู่หรือยังไม่ได้เลือก ผลลัพธ์จะเป็น 0 ทุกแถว
+                      </p>
+                    )}
+                    <div className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 ${col.type === 'calc' ? 'border-t border-stone-200 pt-2' : ''}`}>
+                      {col.type === 'calc' && col.calc?.op === 'subtract' && (
+                        <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700" title="คำนวณเมื่อกรอกยอดครบทุกช่องที่ใช้ลบ">
+                          <input type="checkbox" checked={!!col.calc.floorAtZero} onChange={e => patchCalc(i, { floorAtZero: e.target.checked })} />
+                          ถ้าผลติดลบ ให้เป็น 0
+                        </label>
+                      )}
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700">
+                          <input
+                            type="checkbox"
+                            aria-label={`แสดงยอดรวมเป็นตัวอักษร ${columnLabel}`}
+                            checked={!!wordsMode}
+                            onChange={e => patchColumn(i, e.target.checked
+                              ? { amountWordsMode: 'column' }
+                              : { amountWordsMode: undefined, amountWordsLabel: undefined })}
+                          />
+                          แสดงยอดรวมเป็นตัวอักษร
+                        </label>
+                        {wordsMode && (
+                          <select
+                            className={`${ui.inputSm} min-w-0 max-w-full`}
+                            aria-label={`รูปแบบจำนวนเงิน ${columnLabel}`}
+                            value={wordsMode}
+                            onChange={e => patchColumn(i, {
+                              amountWordsMode: e.target.value === 'custom' ? undefined : e.target.value === 'plain' ? 'plain' : 'column',
+                            })}
+                          >
+                            <option value="column">ใช้ชื่อคอลัมน์</option>
+                            <option value="plain">แสดงแค่ “เป็นจำนวนเงิน”</option>
+                            {col.amountWordsLabel?.trim() && <option value="custom">ใช้ชื่อเดิม: {col.amountWordsLabel.trim()}</option>}
+                          </select>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -796,8 +868,8 @@ export default function FormSettingsPage() {
             แสดงชื่อ-ตำแหน่งผู้เบิก
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-stone-700">
-            <input type="checkbox" checked={settings.showAmountWords !== false} onChange={e => setSettings(s => ({ ...s, showAmountWords: e.target.checked }))} />
-            แสดงจำนวนเงินเป็นตัวอักษร
+            <input type="checkbox" checked={!hasColumnAmountWords && settings.showAmountWords !== false} disabled={hasColumnAmountWords} onChange={e => setSettings(s => ({ ...s, showAmountWords: e.target.checked }))} />
+            {hasColumnAmountWords ? 'แสดงยอดตามคอลัมน์ที่เลือกแทนยอดสุทธิ' : 'แสดงยอดสุทธิเป็นตัวอักษร'}
           </label>
         </div>
       </Section>
@@ -853,7 +925,7 @@ export default function FormSettingsPage() {
         <button className={`${btnDashedSm} mt-2`} onClick={addNote}><Plus size={14} /> เพิ่มหมายเหตุ</button>
       </Section>
 
-      <Section title="โลโก้บริษัท">
+      <Section title="หัวบริษัทและอักษรนำรหัสฟอร์ม">
         <div className="space-y-3">
           {companies.map(company => (
             <div key={company.id} className={`${subCard} flex flex-wrap items-center gap-4`}>
@@ -863,6 +935,20 @@ export default function FormSettingsPage() {
                   : <span className="px-1 text-center text-[10px] leading-tight text-stone-400">ไม่มีโลโก้</span>}
               </div>
               <div className="min-w-[140px] flex-1 text-sm font-semibold text-stone-900">{company.name}</div>
+              <form
+                key={company.formCodePrefix ?? ''}
+                className="flex items-end gap-2"
+                onSubmit={e => {
+                  e.preventDefault()
+                  void saveCompanyPrefix(company, String(new FormData(e.currentTarget).get('prefix') ?? ''))
+                }}
+              >
+                <label className="text-xs text-stone-600">
+                  อักษรนำ
+                  <input name="prefix" className={`${ui.inputSm} mt-1 block w-16 uppercase`} maxLength={1} pattern="[A-Za-z]" defaultValue={company.formCodePrefix ?? ''} />
+                </label>
+                <button type="submit" className={ui.btnSecondary} disabled={savingCompanyPrefix}>บันทึกอักษรนำ</button>
+              </form>
               <div className="flex items-center gap-2">
                 <input
                   type="file"

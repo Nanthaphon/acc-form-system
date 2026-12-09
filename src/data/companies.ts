@@ -28,3 +28,10 @@ export async function updateCompanyLogo(id: string, logo: string | null): Promis
   const { error } = await supabase.from('companies').update({ logo }).eq('id', id)
   if (error) throw error
 }
+
+export async function updateCompanyFormCodePrefix(id: string, formCodePrefix: string | null): Promise<void> {
+  const { error } = await supabase.from('companies').update({ formCodePrefix }).eq('id', id)
+  if (error?.code === '23505') throw new Error('อักษรนำนี้ถูกใช้กับบริษัทอื่นแล้ว')
+  if (error) throw error
+  invalidate('companies')
+}

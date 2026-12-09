@@ -22,7 +22,7 @@ import { bahtText } from '../../shared/bahttext'
 import { autoValue, blankFor, formatTemplateValue, parseTemplate } from '../../shared/bodyTemplate'
 import type { AutoValues } from '../../shared/bodyTemplate'
 import { computeColumnTotals, computeRow, printWidthsMm, rowHasNumbers, visibleColumns, PRINT_TABLE_MM } from './calc'
-import { documentSummary } from './summary'
+import { columnAmountWords, documentSummary } from './summary'
 import { cleanText } from '../../shared/cleanText'
 
 export interface ExcelDocument {
@@ -85,6 +85,7 @@ function paragraphRows(source: string | undefined, values: Record<string, string
 /** The document as one worksheet. */
 export function documentSheet(doc: ExcelDocument): Sheet {
   const settings = doc.settings ?? EXPENSE_CLAIM_DEFAULTS
+  const formCode = doc.header.issuedFormCode ?? settings.formCode
   const cols = settings.columns
   const { header, tax, hasTax, lines } = documentSummary(cols, doc.header, doc.items)
   const vcols = visibleColumns(cols)
@@ -109,7 +110,7 @@ export function documentSheet(doc: ExcelDocument): Sheet {
   add([])
   add(['เลขที่เอกสาร', doc.docNumber])
   if (doc.createdAt) add(['วันที่', dateCell(isoDay(doc.createdAt), 'date')])
-  if (settings.formCode) add(['รหัสฟอร์ม', settings.formCode])
+  if (formCode) add(['รหัสฟอร์ม', formCode])
   if (settings.subject) add(['เรื่อง', settings.subject])
   if (settings.attention) add(['เรียน', settings.attention])
   settings.categories.filter(Boolean).forEach((label, i) => {
@@ -168,9 +169,11 @@ export function documentSheet(doc: ExcelDocument): Sheet {
     }
   }
 
-  if (hasNumericCols && settings.showAmountWords !== false) {
-    add([], [{ v: `เป็นจำนวนเงิน  ${bahtText(tax.netTotal)}`, s: 'bold' }])
+  const amountWordsRows: Row[] = columnAmountWords(cols, totals).map(line => [{ v: line.text, s: 'bold' }])
+  if (!amountWordsRows.length && hasNumericCols && settings.showAmountWords !== false) {
+    amountWordsRows.push([{ v: `เป็นจำนวนเงิน  ${bahtText(tax.netTotal)}`, s: 'bold' }])
   }
+  if (amountWordsRows.length) add([], ...amountWordsRows)
 
   const body = paragraphRows(settings.bodyText, header.fields, auto)
   if (body.length) add([], ...body)

@@ -1,13 +1,26 @@
-// Document number: form code + YYYYMM (ค.ศ / Gregorian) + a 4-digit running
-// number. The running number resets each month — see createSubmission, which
-// keys the counter per form + month.
-export function formatDocNumber(prefix: string, date: Date, seq: number): string {
+export function docNumberPeriod(date: Date): string {
   const yyyy = date.getFullYear()
   const mm = String(date.getMonth() + 1).padStart(2, '0')
+  return `${yyyy}${mm}`
+}
+
+// Key by the visible code so templates that share a code cannot issue duplicates.
+export function companyDocSeries(code: string, date: Date): string {
+  return `company-series:${docNumberPeriod(date)}:${code}`
+}
+
+// N distinguishes a new company's series even when the old series used the
+// same form code and month. Each series still resets monthly.
+export function formatDocNumber(prefix: string, date: Date, seq: number, companySeries = false): string {
   const seqStr = String(seq).padStart(4, '0')
-  const ym = `${yyyy}${mm}`
+  const period = docNumberPeriod(date)
+  const number = `${period}-${companySeries ? 'N-' : ''}${seqStr}`
   // No form code → just YYYYMM-0001 (avoid showing the form's internal id).
-  return prefix.trim() ? `${prefix.trim()}-${ym}-${seqStr}` : `${ym}-${seqStr}`
+  return prefix.trim() ? `${prefix.trim()}-${number}` : number
+}
+
+export function isCompanyDocNumber(docNumber: string): boolean {
+  return /-\d{6}-N-\d{4,}(?:-R\d+)?$/.test(docNumber)
 }
 
 // A document that was signed and found wrong is corrected by issuing a new one

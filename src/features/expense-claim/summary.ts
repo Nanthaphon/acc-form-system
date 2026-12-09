@@ -1,8 +1,26 @@
 import type { ExpenseHeader, ExpenseRow, FormColumn } from '../../types/schema'
+import { isTextCol } from '../../types/schema'
+import { bahtText } from '../../shared/bahttext'
 import { FEATURES } from '../../shared/features'
 import { formatMoney as money } from '../../shared/money'
 import { discLines, retLines, ROW_VAT_KEY, taxBases, taxHeader, taxSubtotal, taxSummary, tickedRowCount, whtInTable, whtLines, whtNettedInTable } from './calc'
 import type { TaxBases, TaxResult } from './calc'
+
+export function columnAmountWordsMode(col: FormColumn): 'column' | 'plain' | 'custom' | undefined {
+  if (isTextCol(col.type)) return undefined
+  if (col.amountWordsMode) return col.amountWordsMode
+  if (typeof col.amountWordsLabel === 'string') return col.amountWordsLabel.trim() ? 'custom' : 'column'
+}
+
+export function columnAmountWords(columns: FormColumn[], totals: Record<string, number>) {
+  return columns.flatMap(col => {
+    const mode = columnAmountWordsMode(col)
+    if (!mode) return []
+    const label = mode === 'custom' ? col.amountWordsLabel?.trim() : col.label.trim()
+    const amount = `เป็นจำนวนเงิน ${bahtText(totals[col.key] ?? 0)}`
+    return [{ key: col.key, text: mode === 'plain' || !label ? amount : `${label} ${amount}` }]
+  })
+}
 
 /** One line of the tax summary under the table. `minus`: taken off, printed as -amount. */
 export interface SummaryLine { label: string; amount: number; minus?: boolean; rule?: boolean; bold?: boolean }

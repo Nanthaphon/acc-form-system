@@ -25,6 +25,22 @@ describe('computeColumnTotals', () => {
     expect(t.wht3).toBe(780)
     expect(t.amountNet).toBe(25220)
   })
+
+  it('keeps pay and refund totals separate when negative differences become zero', () => {
+    const columns: FormColumn[] = [
+      { key: 'paid', label: 'ยอดที่โอนจริง', type: 'number' },
+      { key: 'due', label: 'ยอดที่ถูกต้อง', type: 'number' },
+      { key: 'pay', label: 'จ่ายพีซีเพิ่ม', type: 'calc', calc: { op: 'subtract', a: 'due', b: 'paid', floorAtZero: true } },
+      { key: 'refund', label: 'พีซีต้องคืน', type: 'calc', calc: { op: 'subtract', operands: ['paid', 'due'], floorAtZero: true } },
+      { key: 'difference', label: 'ผลต่างสุทธิ', type: 'calc', calc: { op: 'subtract', operands: ['due', 'paid'] } },
+    ]
+    const rows = [{ paid: 400, due: 500 }, { paid: 600, due: 500 }]
+    expect(computeRow(columns, rows[0])).toMatchObject({ pay: 100, refund: 0, difference: 100 })
+    expect(computeRow(columns, rows[1])).toMatchObject({ pay: 0, refund: 100, difference: -100 })
+    expect(computeColumnTotals(columns, rows)).toMatchObject({ pay: 100, refund: 100, difference: 0 })
+    expect(computeRow(columns, { paid: '', due: 500 })).toMatchObject({ pay: 0, refund: 0 })
+    expect(computeRow(columns, { paid: 0, due: 500 }).pay).toBe(500)
+  })
 })
 
 describe('grandTotal + bahtTextForRows', () => {

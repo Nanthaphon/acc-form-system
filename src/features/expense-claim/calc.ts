@@ -23,7 +23,7 @@ export function visibleColumns(columns: FormColumn[]): FormColumn[] {
 function evalCalc(col: FormColumn, out: ExpenseRow): number {
   const num = (key: string): number => Number(out[key]) || 0
   const filled = (key: string): boolean => { const v = out[key]; return v !== '' && v !== undefined && v !== null }
-  const { op, percent } = col.calc!
+  const { op, percent, floorAtZero } = col.calc!
   const ops = calcOperands(col.calc!)
   switch (op) {
     case 'multiply': {
@@ -31,7 +31,11 @@ function evalCalc(col: FormColumn, out: ExpenseRow): number {
       return round2(given.length ? given.reduce((acc, k) => acc * num(k), 1) : 0)
     }
     case 'add': return round2(ops.reduce((acc, k) => acc + num(k), 0))
-    case 'subtract': return round2(ops.reduce((acc, k, i) => i === 0 ? num(k) : acc - num(k), 0))
+    case 'subtract': {
+      if (floorAtZero && (ops.length < 2 || !ops.every(filled))) return 0
+      const difference = round2(ops.reduce((acc, k, i) => i === 0 ? num(k) : acc - num(k), 0))
+      return floorAtZero ? Math.max(0, difference) : difference
+    }
     case 'divide': return round2(ops.reduce((acc, k, i) => i === 0 ? num(k) : (num(k) === 0 ? acc : acc / num(k)), 0))
     case 'percent': return round2(num(ops[0] ?? '') * (percent ?? 0) / 100)
     case 'whtRow': return round2(num(ops[0] ?? '') * (rowWhtRate(out) ?? 0) / 100)
@@ -513,6 +517,7 @@ export interface SheetParts {
   headLines?: number       // the tallest column heading, in lines
   taxLines?: number        // lines in the tax box; 0 when there is no box
   showAmountWords?: boolean
+  columnAmountWordsLines?: number
   signatureRows?: number
   noteLines?: number       // the notes, including their heading
   totalRows?: number       // total rows under the table (default 1; 2 on a last sheet that also sums every sheet)
@@ -530,6 +535,7 @@ export function sheetOverheadMm(p: SheetParts): number {
     + (p.totalRows ?? 1) * TOTALS_ROW_MM
     + (p.taxLines ? TAX_BLOCK_MM + p.taxLines * TAX_LINE_MM : 0)
     + (p.showAmountWords ? BAHT_BOX_MM : 0)
+    + (p.columnAmountWordsLines ?? 0) * BAHT_BOX_MM
     + (p.signatureRows ?? 0) * SIGNATURE_ROW_MM
     + (p.noteLines ? NOTES_BLOCK_MM + p.noteLines * NOTE_LINE_MM : 0)
     + (p.pageNumber ? PAGE_NUMBER_MM : 0)

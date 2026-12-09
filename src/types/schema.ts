@@ -2,7 +2,7 @@ export type Role = 'employee' | 'admin'
 
 // shortName is what people call the company ("Globe Syndicate") — used in the
 // employee import file. Empty until supabase/2026-09-25-company-short-name.sql runs.
-export interface Company { id: string; name: string; address: string; logo?: string | null; headerName?: string | null; shortName?: string | null }
+export interface Company { id: string; name: string; address: string; logo?: string | null; headerName?: string | null; shortName?: string | null; formCodePrefix?: string | null }
 
 // ===== Dynamic column model =====
 export type ColumnType = 'text' | 'number' | 'calc' | 'date' | 'select'
@@ -19,6 +19,7 @@ export interface CalcDef {
   a?: string             // legacy single operand (percent uses this or operands[0])
   b?: string             // legacy second operand
   percent?: number       // for op==='percent'
+  floorAtZero?: boolean  // for op==='subtract': require all inputs and floor the result at zero
   // percent and whtRow take one column: `a` (or operands[0])
 }
 
@@ -43,6 +44,8 @@ export interface FormColumn {
   calc?: CalcDef       // required when type==='calc'; references other columns by key
   isTotal?: boolean    // the column whose column-sum becomes the Thai baht text (exactly one should be true)
   hidden?: boolean     // undefined/false = visible; hidden columns still compute but are not displayed
+  amountWordsMode?: 'column' | 'plain'
+  amountWordsLabel?: string  // legacy setting from the amount-in-words list
   width?: number       // optional fixed column width in pixels; undefined = auto/flex width
   options?: string[]   // choices for type==='select' (dropdown)
 }
@@ -77,6 +80,7 @@ export function isActive(x: { active?: boolean }): boolean {
 
 export interface FormSettings {
   formType: string; title: string; subject: string; attention: string; formCode: string
+  companyFormCode?: boolean | null
   categories: string[]; notes: string[]
   columns: FormColumn[]
   groupId?: string; name?: string
@@ -231,6 +235,7 @@ export interface ExpenseHeader {
   subject: string
   categories: string[]
   companyId: string
+  issuedFormCode?: string            // form code at issuance, including an intentionally blank code
   firstName: string
   lastName: string
   position: string

@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { baseDocNumber, formatDocNumber, reviseDocNumber, revisionOf } from './docNumber'
+import { baseDocNumber, companyDocSeries, formatDocNumber, reviseDocNumber, revisionOf } from './docNumber'
 
 describe('formatDocNumber', () => {
+  it('starts the company series at 0001 without reusing the previous number for the same month', () => {
+    const date = new Date(2026, 11, 3)
+    expect(formatDocNumber('GAC-6704-002', date, 1, true)).toBe('GAC-6704-002-202612-N-0001')
+    expect(formatDocNumber('BAC-6704-002', date, 1, true)).toBe('BAC-6704-002-202612-N-0001')
+    expect(companyDocSeries('GAC-6704-002', date)).not.toBe(companyDocSeries('BAC-6704-002', date))
+    expect(formatDocNumber('GAC-6704-002', date, 1)).toBe('GAC-6704-002-202612-0001')
+  })
+
   it('ประกอบ prefix + ปีเดือน(ค.ศ.) + running 4 หลัก', () => {
     expect(formatDocNumber('GAC6709-003', new Date('2026-07-21'), 1)).toBe('GAC6709-003-202607-0001')
   })

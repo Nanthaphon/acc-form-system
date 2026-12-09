@@ -46,6 +46,24 @@ const headRow = sheet.rows.findIndex(r => asCell(r[1])?.v === 'วัน/เด�
 const cellAt = (r: number, c: number) => asCell(sheet.rows[r][c])
 
 describe('a document as an Excel sheet', () => {
+  it('exports only the selected column totals and respects the label format', () => {
+    const columns: FormColumn[] = [
+      { key: 'pay', label: 'จ่ายเพิ่ม', type: 'number', amountWordsMode: 'column' },
+      { key: 'refund', label: 'รอโอนคืน', type: 'number', amountWordsMode: 'plain' },
+    ]
+    const exported = documentSheet({ ...doc, settings: { ...settings, columns, showAmountWords: true }, items: [{ pay: 0, refund: 200 }, { pay: 0, refund: 300 }] })
+    const values = exported.rows.flat().map(c => asCell(c)?.v)
+    expect(values.filter(v => typeof v === 'string' && v.includes('เป็นจำนวนเงิน'))).toEqual([
+      'จ่ายเพิ่ม เป็นจำนวนเงิน ศูนย์บาทถ้วน',
+      'เป็นจำนวนเงิน ห้าร้อยบาทถ้วน',
+    ])
+  })
+
+  it('exports the issued code even if the form settings contain another code', () => {
+    const issued = documentSheet({ ...doc, header: { ...header, issuedFormCode: 'BAC69-005' } })
+    expect(issued.rows).toContainEqual(['รหัสฟอร์ม', 'BAC69-005'])
+  })
+
   it('has the form\'s own visible columns, in its order, after ลำดับ', () => {
     expect(sheet.rows[headRow].map(c => asCell(c)?.v)).toEqual([
       'ลำดับ', 'วัน/เดือน/ปีที่ต้องการเบิก', 'PC Code', 'PC Name', 'ธนาคาร', 'เลขบัญชี',

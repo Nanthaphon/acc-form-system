@@ -20,6 +20,12 @@ describe('the sheet\'s heading and foot', () => {
     expect(sheets(container)[0].textContent).toMatch(/วันที่ 30\/10\/2026\s*GAC69-005/)
   })
 
+  it('prints the issued code even if the form settings contain another code', () => {
+    const { container } = render(<ExpenseClaimPreview company={null} header={{ ...header, issuedFormCode: 'BAC69-005' }} items={rows(2)} docNumber="X" settings={settings} createdAt={created} />)
+    expect(sheets(container)[0].textContent).toMatch(/วันที่ 30\/10\/2026\s*BAC69-005/)
+    expect(container.textContent).not.toContain('GAC69-005')
+  })
+
   it('prints no date where none is given', () => {
     const { container } = render(<ExpenseClaimPreview company={null} header={header} items={rows(2)} docNumber="X" settings={settings} />)
     expect(container.textContent).not.toMatch(/วันที่ \d/)
@@ -40,5 +46,27 @@ describe('the sheet\'s heading and foot', () => {
   it('numbers nothing on a single sheet', () => {
     const { container } = render(<ExpenseClaimPreview company={null} header={header} items={rows(2)} docNumber="X" settings={settings} />)
     expect(container.textContent).not.toMatch(/หน้า \d+ \//)
+  })
+
+  it('prints exactly the three selected column amounts in words on the last sheet', () => {
+    const columns: FormColumn[] = [
+      { key: 'detail', label: 'รายละเอียด', type: 'text' },
+      { key: 'pay', label: 'จ่ายเพิ่ม', type: 'number', amountWordsMode: 'column' },
+      { key: 'refund', label: 'รอโอนคืน', type: 'number', amountWordsMode: 'plain' },
+      { key: 'other', label: 'เงินล่วงหน้า', type: 'number', amountWordsLabel: 'รวมเงินล่วงหน้า' },
+    ]
+    const items = rows(40).map(r => ({ ...r, pay: 0, refund: 12.5 }))
+    const { container } = render(<ExpenseClaimPreview company={null} header={header} items={items} docNumber="X" settings={{ ...settings, columns, showAmountWords: true }} />)
+    const pages = sheets(container)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(Array.from(pages.at(-1)!.querySelectorAll('div')).map(div => div.textContent)).toEqual(expect.arrayContaining([
+      'จ่ายเพิ่ม เป็นจำนวนเงิน ศูนย์บาทถ้วน',
+      'เป็นจำนวนเงิน ห้าร้อยบาทถ้วน',
+      'รวมเงินล่วงหน้า เป็นจำนวนเงิน ศูนย์บาทถ้วน',
+    ]))
+    expect(pages.at(-1)?.textContent?.match(/เป็นจำนวนเงิน/g)).toHaveLength(3)
+    for (const page of pages.slice(0, -1)) {
+      expect(page.textContent).not.toContain('เป็นจำนวนเงิน')
+    }
   })
 })
