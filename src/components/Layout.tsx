@@ -23,10 +23,10 @@ const ADMIN_CLOSED_KEY = 'sidebar:adminClosed'
 const navLinkClass = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-lg py-2 text-sm transition-colors ${collapsed ? 'justify-center px-2' : 'px-3.5'} ${
     isActive
-      ? 'bg-clay-600 text-white shadow-[0_4px_14px_rgba(0,132,59,0.35)]'
-      : 'text-clay-200 hover:bg-white/[.06] hover:text-white'
+      ? 'bg-white font-medium text-clay-700 shadow-sm'
+      : 'text-white hover:bg-white/15'
   }`
-const iconBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-clay-200 transition-colors hover:bg-white/[.08] hover:text-white'
+const iconBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15'
 
 interface NavItem { to: string; icon: LucideIcon; label: string; end?: boolean; count?: number; countLabel?: string; dot?: boolean }
 
@@ -105,8 +105,8 @@ export default function Layout() {
 
   // A heading over a group; on the icon-only sidebar, a thin rule instead.
   const heading = (title: string) => collapsed
-    ? <div className="mx-2 my-2 border-t border-white/[.08]" />
-    : <div className="px-3.5 pb-1 pt-4 text-[11px] font-medium text-clay-300">{title}</div>
+    ? <div className="mx-2 my-2 border-t border-white/20" />
+    : <div className="px-3.5 pb-1 pt-4 text-[11px] font-semibold text-white">{title}</div>
 
   const navRow = ({ to, icon: Icon, label, end, count, countLabel, dot }: NavItem) => (
     <NavLink key={to} to={to} end={end} className={navLinkClass(collapsed)} title={collapsed ? label : undefined}>
@@ -123,7 +123,7 @@ export default function Layout() {
             {dot && (
               <span
                 aria-label="มีประกาศใหม่"
-                className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ${isActive ? 'bg-white ring-clay-600' : 'bg-ochre-500 ring-clay-900'}`}
+                className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ${isActive ? 'bg-ochre-500 ring-white' : 'bg-ochre-500 ring-[#007A37]'}`}
               />
             )}
           </span>
@@ -141,16 +141,16 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen bg-sand-50">
       {/* Phone: a bar across the top with the menu button; the sidebar becomes a drawer. */}
-      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-clay-900 px-3 text-white md:hidden">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-[#007A37] px-3 text-white md:hidden">
         <button type="button" onClick={() => setDrawerOpen(true)} aria-label="เปิดเมนู" className={`${iconBtn} relative h-10 w-10`}>
           <Menu size={20} />
-          {(!!toSign || !!newDocs || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-clay-900" />}
+          {(!!toSign || !!newDocs || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-[#007A37]" />}
         </button>
         <img src="/logo.webp" alt="" className="h-7 w-7 object-contain" />
         <span className="text-base font-semibold">Acc Documents</span>
       </header>
       {drawerOpen && <div aria-hidden onClick={() => setDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/40 md:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-clay-900 pb-4 text-clay-100 transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
+      <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-[#007A37] pb-4 text-white transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
         drawerOpen ? 'translate-x-0' : '-translate-x-full'
       } ${collapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'}`}>
         <div className={`flex items-center gap-2.5 py-5 text-base font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-5'}`}>
@@ -179,7 +179,7 @@ export default function Layout() {
                   type="button"
                   onClick={() => setAdminClosed(c => !c)}
                   aria-expanded={adminOpen}
-                  className="mt-3 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-left text-[11px] font-medium text-clay-300 transition-colors hover:text-white"
+                  className="mt-3 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-left text-[11px] font-semibold text-white transition-colors hover:text-white/80"
                 >
                   <span className="flex-1">ผู้ดูแลระบบ</span>
                   {!adminOpen && <NavCountBadge count={adminWaiting} label={`รอดำเนินการ ${adminWaiting} รายการ`} />}
@@ -195,20 +195,20 @@ export default function Layout() {
         </nav>
 
         {/* who is signed in: their page, password, sign-out */}
-        <div className={`mt-2 border-t border-white/[.08] px-3 pt-3 ${collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1'}`}>
+        <div className={`mt-2 border-t border-white/20 px-3 pt-3 ${collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1'}`}>
           <NavLink
             to="/profile"
             title={collapsed ? 'ข้อมูลของฉัน' : undefined}
             aria-label="ข้อมูลของฉัน"
-            className={({ isActive }) => `flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors ${collapsed ? '' : 'flex-1'} ${isActive ? 'bg-white/[.08]' : 'hover:bg-white/[.06]'}`}
+            className={({ isActive }) => `flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors ${collapsed ? '' : 'flex-1'} ${isActive ? 'bg-white/20' : 'hover:bg-white/15'}`}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-clay-600 text-xs font-semibold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-clay-700">
               {initials(profile?.firstName, profile?.lastName)}
             </span>
             {!collapsed && (
               <span className="min-w-0">
-                <span className="block truncate text-sm text-white">{profile?.firstName} {profile?.lastName}</span>
-                {profile && <span className="block truncate text-[11px] text-clay-300">{roleLabel(profile)}</span>}
+                <span className="block truncate text-sm font-medium text-white">{profile?.firstName} {profile?.lastName}</span>
+                {profile && <span className="block truncate text-[11px] text-white">{roleLabel(profile)}</span>}
               </span>
             )}
           </NavLink>
