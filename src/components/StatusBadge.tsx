@@ -82,7 +82,7 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
               </div>
               <div className="whitespace-pre-wrap rounded-md bg-stone-50 px-2 py-1.5"><span className="text-stone-500">เหตุผล: </span>{voided.reason}</div>
               {voided.replacedByNumber && (
-                <div className="rounded-md bg-stone-50 px-2 py-1.5 text-stone-700">ฉบับแก้ไข: <span className="font-mono font-medium">{voided.replacedByNumber}</span></div>
+                <div className="rounded-md bg-stone-50 px-2 py-1.5 text-stone-700">ฉบับแก้ไข: <span className="font-medium tabular-nums">{voided.replacedByNumber}</span></div>
               )}
             </div>
           ) : <>

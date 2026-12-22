@@ -171,7 +171,7 @@ export default function AssignSignersModal({ submission, settings, signers, curr
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-lg font-semibold text-stone-900">เซ็น / ส่งเซ็น</h2>
               <div className="truncate text-xs text-stone-500">
-                <span className="font-mono">{submission.docNumber}</span>
+                <span className="tabular-nums">{submission.docNumber}</span>
                 {(settings.name || settings.title) && <> · {settings.name || settings.title}</>}
               </div>
             </div>

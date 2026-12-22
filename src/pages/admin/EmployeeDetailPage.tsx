@@ -221,7 +221,7 @@ export default function EmployeeDetailPage() {
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 font-mono text-[12px] text-stone-500"><DocNumberCell sub={r} /></div>
+                      <div className="mt-0.5 text-[12px] tabular-nums text-stone-500"><DocNumberCell sub={r} /></div>
                     </td>
                     <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.createdAt)}</td>
                     <td className={`${ui.td} whitespace-nowrap text-right font-semibold tabular-nums text-stone-900`}>{formatMoney(submissionAmount(r))}</td>

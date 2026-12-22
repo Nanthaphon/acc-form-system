@@ -179,14 +179,14 @@ export default function SubmissionPreviewPage() {
           <Ban size={16} className="mt-0.5 shrink-0" />
           <span>
             เอกสารนี้ถูกยกเลิกแล้ว — {sub.voided.reason}
-            {sub.voided.replacedByNumber && <> · ฉบับแก้ไขคือ <span className="font-mono font-medium">{sub.voided.replacedByNumber}</span></>}
+            {sub.voided.replacedByNumber && <> · ฉบับแก้ไขคือ <span className="font-medium tabular-nums">{sub.voided.replacedByNumber}</span></>}
             <span className="block text-xs">โดย {sub.voided.byName || "—"} · {formatDateTime(sub.voided.at)}</span>
           </span>
         </div>
       )}
       {sub.replaces && (
         <div className="no-print mb-4 rounded-lg border border-clay-200 bg-clay-50 px-4 py-3 text-sm text-clay-800">
-          ฉบับแก้ไขของ <span className="font-mono font-medium">{sub.replaces.docNumber}</span> (ฉบับเดิมถูกยกเลิกแล้ว)
+          ฉบับแก้ไขของ <span className="font-medium tabular-nums">{sub.replaces.docNumber}</span> (ฉบับเดิมถูกยกเลิกแล้ว)
         </div>
       )}
       {/* Approvers see the receipts here — the fill page is owner-only. */}
@@ -209,7 +209,7 @@ export default function SubmissionPreviewPage() {
                 <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm hover:bg-clay-50/40">
                   <ChevronDown size={16} className="shrink-0 text-stone-400 transition-transform group-open/old:rotate-180" />
                   <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-medium text-clay-700 ring-1 ring-clay-200">{roundLabel(o.docNumber)}</span>
-                  <span className="font-mono text-[13px] text-stone-500 line-through decoration-stone-400">{o.docNumber}</span>
+                  <span className="text-[13px] tabular-nums text-stone-500 line-through decoration-stone-400">{o.docNumber}</span>
                   <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-brick-700">ไม่ได้ใช้แล้ว</span>
                   <span className="text-xs text-stone-500">{formatDate(o.createdAt)}</span>
                   {o.voided?.reason && <span className="min-w-0 max-w-[28rem] truncate text-xs text-stone-500" title={o.voided.reason}>เหตุผลที่แก้: {o.voided.reason}</span>}

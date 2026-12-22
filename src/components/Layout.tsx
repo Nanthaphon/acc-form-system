@@ -222,7 +222,7 @@ export default function Layout() {
       </aside>
       {/* bottom padding: the chat button floats over the page's last line */}
       {/* A soft navy wash behind the top of every page, fading into the page grey. */}
-      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#F0EAF7_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
+      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#EAF1FA_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
         <Outlet />
       </main>
       {/* Not on the inbox itself, where admins already answer — the button would sit over its reply box. */}

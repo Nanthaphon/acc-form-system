@@ -10,7 +10,7 @@ export default function DocNumberCell({ sub }: { sub: Pick<SubmissionSummary, 'd
   return (
     <>
       <span className={sub.voided ? 'text-stone-500 line-through decoration-stone-500' : undefined}>{sub.docNumber}</span>
-      {note && <div className="font-sans text-[11px] text-stone-500">{note}</div>}
+      {note && <div className="text-[11px] text-stone-500">{note}</div>}
     </>
   )
 }

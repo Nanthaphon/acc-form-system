@@ -24,7 +24,7 @@ export default function OlderVersionRow({ doc, colSpan, label, last }: {
           <span aria-hidden className={`absolute left-2 top-0 w-px bg-stone-200 ${last ? 'h-1/2' : 'h-full'}`} />
           <CornerDownRight aria-hidden size={15} className="absolute left-1.5 top-1/2 -translate-y-1/2 text-stone-400" />
           <span className="rounded-md bg-white px-1.5 py-0.5 font-medium text-stone-600 ring-1 ring-stone-200">{label}</span>
-          <span className="font-mono text-[12.5px] text-stone-500 line-through decoration-stone-400">{doc.docNumber}</span>
+          <span className="tabular-nums text-[12.5px] text-stone-500 line-through decoration-stone-400">{doc.docNumber}</span>
           <span className="text-stone-500">ไม่ได้ใช้แล้ว</span>
           <span className="text-stone-500">{formatDate(doc.createdAt)}</span>
           <span className="tabular-nums text-stone-600">{formatMoney(submissionAmount(doc))} บาท</span>

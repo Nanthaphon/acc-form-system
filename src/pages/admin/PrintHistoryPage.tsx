@@ -139,7 +139,7 @@ export default function PrintHistoryPage() {
             <span className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</span>
             {foldToggle(r)}
           </div>
-          <div className="mt-0.5 font-mono text-[12px] text-stone-500"><DocNumberCell sub={r} /></div>
+          <div className="mt-0.5 text-[12px] tabular-nums text-stone-500"><DocNumberCell sub={r} /></div>
         </div>
       ),
     },

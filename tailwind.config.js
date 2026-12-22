@@ -11,19 +11,19 @@ export default {
       // sea green. That is deliberate — the theme can be re-toned without
       // touching class names in a thousand places.
       colors: {
-        // SCB purple — the brand colour (buttons / highlights / sidebar), base #4E2E7F.
-        // White text on 600 is about 11:1, far above WCAG AA.
+        // Medium blue — the brand colour (buttons / highlights / sidebar), base #2F6DB8.
+        // White text on 600 is about 5.3:1, above WCAG AA (4.5:1).
         clay: {
-          50: '#F4EFFA',
-          100: '#E6DBF3',
-          200: '#CDB8E6',
-          300: '#AD8DD3',
-          400: '#8A63BC',
-          500: '#6C42A0',
-          600: '#4E2E7F',
-          700: '#3F2467',
-          800: '#301B4E',
-          900: '#231338',  // darkest
+          50: '#EFF5FC',
+          100: '#DCE9F8',
+          200: '#B9D3F1',
+          300: '#8DB6E6',
+          400: '#5E95D6',
+          500: '#4580CB',
+          600: '#2F6DB8',
+          700: '#25589A',
+          800: '#1C4276',
+          900: '#142F54',  // darkest
         },
         // surfaces — cool light greys
         sand: {

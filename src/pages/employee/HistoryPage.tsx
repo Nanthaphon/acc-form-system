@@ -110,7 +110,7 @@ export default function HistoryPage() {
             <span className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</span>
             {fresh.has(r.id) && <span className="rounded bg-clay-600 px-1.5 py-0.5 text-[10px] font-medium text-white">ใหม่</span>}
           </div>
-          <div className="mt-0.5 font-mono text-[12px] text-stone-500"><DocNumberCell sub={r} /></div>
+          <div className="mt-0.5 text-[12px] tabular-nums text-stone-500"><DocNumberCell sub={r} /></div>
         </div>
       ),
     },
