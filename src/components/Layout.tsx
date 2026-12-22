@@ -91,7 +91,7 @@ export default function Layout() {
   ]
   const admin: NavItem[] = isAdmin ? [
     { to: '/admin/employees', icon: Users, label: 'ข้อมูลพนักงาน' },
-    { to: '/admin/prints', icon: Printer, label: 'ประวัติพิมพ์ทั้งหมดในระบบ' },
+    { to: '/admin/prints', icon: Printer, label: 'ประวัติพิมพ์ทั้งหมด' },
     { to: '/admin/support', icon: Headset, label: 'รับเรื่องแจ้งปัญหา', count: support.inbox, countLabel: `รอตอบ ${support.inbox} เรื่อง` },
     { to: '/admin/settings', icon: Settings, label: 'ตั้งค่า' },
   ] : []
@@ -152,9 +152,9 @@ export default function Layout() {
       {drawerOpen && <div aria-hidden onClick={() => setDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/40 md:hidden" />}
       <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-clay-600 pb-4 text-white transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
         drawerOpen ? 'translate-x-0' : '-translate-x-full'
-      } ${collapsed ? 'w-[4.5rem]' : 'w-[16rem]'}`}>
-        <div className={`flex items-center gap-2.5 py-5 text-base font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-5'}`}>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center">
+      } ${collapsed ? 'w-[4.5rem]' : 'w-[14rem]'}`}>
+        <div className={`flex items-center gap-2 py-5 text-sm font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-4'}`}>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center">
             <img src="/logo.webp" alt="" className="h-full w-full object-contain" />
           </span>
           {!collapsed && <span className="min-w-0 flex-1 truncate">Acc Documents</span>}
@@ -195,12 +195,12 @@ export default function Layout() {
         </nav>
 
         {/* who is signed in: their page, password, sign-out */}
-        <div className={`mt-2 border-t border-white/20 px-3 pt-3 ${collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1'}`}>
+        <div className={`mt-2 border-t border-white/20 px-2 pt-3 ${collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1'}`}>
           <NavLink
             to="/profile"
             title={collapsed ? 'ข้อมูลของฉัน' : undefined}
             aria-label="ข้อมูลของฉัน"
-            className={({ isActive }) => `flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 transition-colors ${collapsed ? '' : 'flex-1'} ${isActive ? 'bg-white/20' : 'hover:bg-white/15'}`}
+            className={({ isActive }) => `flex min-w-0 items-center gap-2 rounded-lg p-1.5 transition-colors ${collapsed ? '' : 'flex-1'} ${isActive ? 'bg-white/20' : 'hover:bg-white/15'}`}
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-clay-700">
               {initials(profile?.firstName, profile?.lastName)}
