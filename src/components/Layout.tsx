@@ -123,7 +123,7 @@ export default function Layout() {
             {dot && (
               <span
                 aria-label="มีประกาศใหม่"
-                className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ${isActive ? 'bg-ochre-500 ring-white' : 'bg-ochre-500 ring-[#007A37]'}`}
+                className={`absolute -right-1 -top-0.5 h-2 w-2 rounded-full ring-2 ${isActive ? 'bg-ochre-500 ring-white' : 'bg-ochre-500 ring-clay-600'}`}
               />
             )}
           </span>
@@ -141,16 +141,16 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen bg-sand-50">
       {/* Phone: a bar across the top with the menu button; the sidebar becomes a drawer. */}
-      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-[#007A37] px-3 text-white md:hidden">
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-2 bg-clay-600 px-3 text-white md:hidden">
         <button type="button" onClick={() => setDrawerOpen(true)} aria-label="เปิดเมนู" className={`${iconBtn} relative h-10 w-10`}>
           <Menu size={20} />
-          {(!!toSign || !!newDocs || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-[#007A37]" />}
+          {(!!toSign || !!newDocs || !!adminWaiting) && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ochre-500 ring-2 ring-clay-600" />}
         </button>
         <img src="/logo.webp" alt="" className="h-7 w-7 object-contain" />
         <span className="text-base font-semibold">Acc Documents</span>
       </header>
       {drawerOpen && <div aria-hidden onClick={() => setDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/40 md:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-[#007A37] pb-4 text-white transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
+      <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-clay-600 pb-4 text-white transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
         drawerOpen ? 'translate-x-0' : '-translate-x-full'
       } ${collapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'}`}>
         <div className={`flex items-center gap-2.5 py-5 text-base font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-5'}`}>
@@ -222,7 +222,7 @@ export default function Layout() {
       </aside>
       {/* bottom padding: the chat button floats over the page's last line */}
       {/* A soft navy wash behind the top of every page, fading into the page grey. */}
-      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#E7F6EC_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
+      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#F0EAF7_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
         <Outlet />
       </main>
       {/* Not on the inbox itself, where admins already answer — the button would sit over its reply box. */}

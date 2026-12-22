@@ -11,20 +11,19 @@ export default {
       // sea green. That is deliberate — the theme can be re-toned without
       // touching class names in a thousand places.
       colors: {
-        // LINE MAN green — the brand colour (buttons / highlights / sidebar).
-        // The bright brand green (#00B14F) gives white text only 2.8:1, so the
-        // action shade 600 is the darker #00843B (white text = 4.8:1, AA).
+        // SCB purple — the brand colour (buttons / highlights / sidebar), base #4E2E7F.
+        // White text on 600 is about 11:1, far above WCAG AA.
         clay: {
-          50: '#E9F8EF',
-          100: '#D0F0DC',
-          200: '#A6E3BE',
-          300: '#6FD299',
-          400: '#33BC6E',
-          500: '#00A046',
-          600: '#00843B',  // white text on this = 4.8:1, passes WCAG AA
-          700: '#006A30',
-          800: '#005226',
-          900: '#0B3B22',  // darkest — sidebar background
+          50: '#F4EFFA',
+          100: '#E6DBF3',
+          200: '#CDB8E6',
+          300: '#AD8DD3',
+          400: '#8A63BC',
+          500: '#6C42A0',
+          600: '#4E2E7F',
+          700: '#3F2467',
+          800: '#301B4E',
+          900: '#231338',  // darkest
         },
         // surfaces — cool light greys
         sand: {

@@ -127,5 +127,5 @@ input[type='number'] {
 }
 .scroll-slim::-webkit-scrollbar-thumb:hover,
 .scroll-slim::-webkit-scrollbar-thumb:active {
-  background-color: rgb(0 132 59 / 0.8);     /* clay-600, the colour of whatever is in use */
+  background-color: rgb(78 46 127 / 0.8);     /* clay-600, the colour of whatever is in use */
 }
