@@ -1,10 +1,13 @@
 import { uiAlert, uiConfirm } from '../../components/dialog/dialogService'
 import OlderVersionRow, { roundLabel } from '../../components/OlderVersionRow'
 import EmptyRow from '../../components/EmptyRow'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { ArchiveRestore, Ban, ChevronDown, ChevronRight, Copy, FilePen, Pencil, Printer, Trash2 } from 'lucide-react'
-import { ActionGroup, ActionGroupItem } from '../../components/RowActions'
+import { ActionGroup, ActionGroupItem, ActionGroupSlot, RowMenu } from '../../components/RowActions'
+import type { RowMenuItem } from '../../components/RowActions'
+import { AVATAR_TONE, initialsOf } from '../../shared/initials'
 import { listAllSubmissions, submissionAmount, amountOf, deleteSubmission, isSigned, voidingAvailable } from '../../data/submissions'
 import { chainRows, chainLength } from '../../shared/revisionChain'
 import StatusBadge from '../../components/StatusBadge'
@@ -30,6 +33,9 @@ import { PageHeader, ui } from '../../components/ui'
 import { formatMoney } from '../../shared/money'
 import { useLiveSubmissions } from '../../shared/liveSubmissions'
 
+// Roomier than the shared cell: two lines in most cells, so the rows can breathe.
+const TD = 'px-4 py-3.5 text-stone-700'
+
 interface Column extends PickableColumn {
   thCls?: string
   tdCls: string
@@ -46,6 +52,7 @@ export default function PrintHistoryPage() {
   const [vcounts, setVcounts] = useState<Record<string, number>>({})
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const navigate = useNavigate()
   // v2: พิมพ์ล่าสุด starts hidden; a new key so the default reaches people who opened the page before.
   const { hidden, toggle, reset } = useHiddenColumns('cols:printHistory:v2', ['lastPrinted'])
 
@@ -69,10 +76,7 @@ export default function PrintHistoryPage() {
     catch { uiAlert('ลบเอกสารไม่สำเร็จ') }
   }
 
-  const empName = (eid: string) => {
-    const p = employees.find(e => e.employeeId === eid)
-    return p ? `${p.firstName} ${p.lastName}` : ''
-  }
+  const byEmployeeId = useMemo(() => new Map(employees.map(e => [e.employeeId, e])), [employees])
   const formName = (ft: string) => {
     const f = forms.find(x => x.formType === ft)
     return f?.name || f?.title || ft
@@ -91,34 +95,82 @@ export default function PrintHistoryPage() {
   const allLines = chainRows(rows).length
   function changeFilters(f: Filters) { setFilters(f); pager.setPage(1) }
 
+  // The everyday steps (edit, print) sit on the row; the rest wait behind ⋯.
+  function menuFor(r: SubmissionSummary): RowMenuItem[] {
+    const items: RowMenuItem[] = [
+      { label: 'คัดลอกเป็นเอกสารใหม่', icon: <Copy size={15} />, onClick: () => navigate(`/form/${r.formType}?clone=${r.id}`) },
+    ]
+    if (r.voided) items.push({ label: 'กู้คืนเอกสารที่ยกเลิก', icon: <ArchiveRestore size={15} />, onClick: async () => { if (await askAndUnvoid(r)) loadRows() } })
+    else if (voidingAvailable()) items.push({ label: 'ยกเลิกเอกสาร', icon: <Ban size={15} />, onClick: async () => { if (await askAndVoid(r)) loadRows() } })
+    items.push({ label: 'ลบเอกสาร', icon: <Trash2 size={15} />, danger: true, onClick: () => onDelete(r) })
+    return items
+  }
+
+  // A corrected document's earlier rounds fold under it; this button opens them.
+  const olderOf = new Map(chains.map(c => [c.latest.id, c.older]))
+  function foldToggle(r: SubmissionSummary) {
+    const older = olderOf.get(r.id) ?? []
+    if (older.length === 0) return null
+    const showing = open.has(r.id)
+    const label = showing ? 'ซ่อนฉบับก่อนหน้า' : `ดูฉบับก่อนหน้า ${older.length} ฉบับ`
+    return (
+      <button
+        type="button"
+        onClick={() => toggleOpen(r.id)}
+        aria-expanded={showing}
+        title={label}
+        aria-label={label}
+        className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-md bg-stone-100 pl-0.5 pr-1.5 text-[11px] font-medium text-stone-600 transition-colors hover:bg-stone-200 hover:text-stone-900"
+      >
+        {showing ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        {chainLength({ latest: r, older })} ฉบับ
+      </button>
+    )
+  }
+
   const columns: Column[] = [
     {
       key: 'form', label: 'เอกสาร', locked: true, tdCls: 'whitespace-nowrap',
       // The form's name over the number; long names are cut with … and shown in full on hover.
       cell: r => (
         <div className="min-w-0">
-          <div className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</div>
+          <div className="flex items-center gap-2">
+            <span className="max-w-[260px] truncate font-medium text-stone-900" title={formName(r.formType)}>{formName(r.formType)}</span>
+            {foldToggle(r)}
+          </div>
           <div className="mt-0.5 font-mono text-[12px] text-stone-500"><DocNumberCell sub={r} /></div>
         </div>
       ),
     },
     {
+      // Who made it: initials, the name, and the nickname with the employee code beneath.
       key: 'emp', label: 'พนักงาน', tdCls: 'whitespace-nowrap',
       cell: r => {
-        const name = empName(r.createdByEmployeeId)
+        const p = byEmployeeId.get(r.createdByEmployeeId)
+        const sub = [p?.nickname, r.createdByEmployeeId].filter(Boolean).join(' · ')
         return (
-          <div className="min-w-0">
-            <div className="text-stone-900">{name || '—'}</div>
-            <div className="mt-0.5 font-mono text-[12px] text-stone-500">{r.createdByEmployeeId}</div>
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${AVATAR_TONE}`}>
+              {(p && initialsOf(p.firstName, p.lastName)) || '?'}
+            </span>
+            <div className="min-w-0">
+              <div className="text-stone-900">{p ? `${p.firstName} ${p.lastName}` : '—'}</div>
+              <div className="mt-0.5 text-[12px] text-stone-500">{sub}</div>
+            </div>
           </div>
         )
       },
     },
+    // The day, with the time of day under it, so the rows read in order.
     {
-      key: 'nickname', label: 'ชื่อเล่น', tdCls: 'whitespace-nowrap',
-      cell: r => employees.find(e => e.employeeId === r.createdByEmployeeId)?.nickname || <span className="text-stone-300">—</span>,
+      key: 'date', label: 'วันที่', tdCls: 'whitespace-nowrap',
+      cell: r => (
+        <div>
+          <div className="text-stone-900">{formatDate(r.createdAt)}</div>
+          <div className="mt-0.5 text-[12px] tabular-nums text-stone-500">{formatDateTime(r.createdAt).slice(11)} น.</div>
+        </div>
+      ),
     },
-    { key: 'date', label: 'วันที่', tdCls: 'whitespace-nowrap', cell: r => formatDate(r.createdAt) },
     { key: 'amount', label: 'ยอด (บาท)', thCls: 'text-right', tdCls: 'whitespace-nowrap text-right font-medium tabular-nums text-stone-900', cell: r => formatMoney(submissionAmount(r)) },
     // How many times it was edited rides beside the status, rather than a column of dashes.
     {
@@ -178,39 +230,22 @@ export default function PrintHistoryPage() {
               return (
                 <Fragment key={r.id}>
                   <tr className={ui.tr}>
-                    {shown.map((c, i) => (
-                      <td key={c.key} className={`${ui.td} ${c.tdCls}`}>
-                        {i === 0 && older.length > 0 ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleOpen(r.id)}
-                              aria-expanded={showing}
-                              title={showing ? 'ซ่อนฉบับก่อนหน้า' : `ดูฉบับก่อนหน้า ${older.length} ฉบับ`}
-                              aria-label={showing ? 'ซ่อนฉบับก่อนหน้า' : `ดูฉบับก่อนหน้า ${older.length} ฉบับ`}
-                              className="inline-flex h-6 items-center gap-0.5 rounded-md border border-stone-200 bg-white pl-0.5 pr-1.5 text-[11px] font-medium text-stone-600 transition-colors hover:border-stone-300 hover:text-stone-900"
-                            >
-                              {showing ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                              {chainLength({ latest: r, older })} ฉบับ
-                            </button>
-                            {c.cell(r)}
-                          </span>
-                        ) : c.cell(r)}
+                    {shown.map(c => (
+                      <td key={c.key} className={`${TD} ${c.tdCls}`}>
+                        {c.cell(r)}
                       </td>
                     ))}
-                    <td className="whitespace-nowrap px-4 py-2">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <div className="flex items-center justify-end">
                         <ActionGroup>
                           {/* Cancelled: nothing to change. Signed: corrected as a new round. */}
-                          {!r.voided && (corrects
-                            ? <ActionGroupItem label="แก้ไขเป็นฉบับแก้ไข (R) — ฉบับนี้จะถูกยกเลิก" to={`/form/${r.formType}?revise=${r.id}`} icon={<FilePen size={15} />} />
-                            : <ActionGroupItem label="แก้ไขเอกสาร" to={`/submission/${r.id}`} icon={<Pencil size={15} />} />)}
-                          <ActionGroupItem label="ดูเอกสาร / สั่งพิมพ์" to={`/submission/${r.id}/preview`} icon={<Printer size={15} />} />
-                          <ActionGroupItem label="คัดลอกเป็นเอกสารใหม่" to={`/form/${r.formType}?clone=${r.id}`} icon={<Copy size={15} />} />
                           {r.voided
-                            ? <ActionGroupItem label="กู้คืนเอกสารที่ยกเลิก" onClick={async () => { if (await askAndUnvoid(r)) loadRows() }} icon={<ArchiveRestore size={15} />} />
-                            : voidingAvailable() && <ActionGroupItem label="ยกเลิกเอกสาร" onClick={async () => { if (await askAndVoid(r)) loadRows() }} icon={<Ban size={15} />} />}
-                          <ActionGroupItem danger label={`ลบเอกสาร ${r.docNumber}`} icon={<Trash2 size={15} />} onClick={() => onDelete(r)} />
+                            ? <ActionGroupSlot />
+                            : corrects
+                              ? <ActionGroupItem label="แก้ไขเป็นฉบับแก้ไข (R) — ฉบับนี้จะถูกยกเลิก" to={`/form/${r.formType}?revise=${r.id}`} icon={<FilePen size={16} />} />
+                              : <ActionGroupItem label="แก้ไขเอกสาร" to={`/submission/${r.id}`} icon={<Pencil size={16} />} />}
+                          <ActionGroupItem label="ดูเอกสาร / สั่งพิมพ์" to={`/submission/${r.id}/preview`} icon={<Printer size={16} />} />
+                          <RowMenu items={menuFor(r)} />
                         </ActionGroup>
                       </div>
                     </td>

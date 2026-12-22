@@ -73,6 +73,16 @@ describe('ประวัติทั้งหมด — เอกสารท�
     expect(within(plain).getByRole('link', { name: 'แก้ไขเอกสาร' })).toHaveAttribute('href', '/submission/d')
   })
 
+  it('คัดลอก / ยกเลิก / ลบ อยู่ในเมนู ⋯ ส่วนแก้ไขกับพิมพ์อยู่บนแถว', async () => {
+    show()
+    const plain = await rowOf('GAC-0050')
+    expect(within(plain).queryByRole('button', { name: /ลบเอกสาร/ })).toBeNull()
+    fireEvent.click(within(plain).getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }))
+    expect(screen.getByRole('menuitem', { name: 'คัดลอกเป็นเอกสารใหม่' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'ยกเลิกเอกสาร' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /ลบเอกสาร/ })).toBeInTheDocument()
+  })
+
   it('ปุ่มการจัดการเหลือแต่ไอคอน แต่ยังบอกได้ว่าปุ่มไหนคืออะไร', async () => {
     show()
     const plain = await rowOf('GAC-0050')
@@ -100,7 +110,8 @@ describe('ประวัติทั้งหมด — แบ่งหน้�
   const go = (name: string) => fireEvent.click(within(pager()).getByRole('button', { name }))
   const deleteRow = async (docNumber: string) => {
     const row = (await screen.findByText(docNumber)).closest('tr') as HTMLElement
-    fireEvent.click(within(row).getByRole('button', { name: /ลบเอกสาร/ }))
+    fireEvent.click(within(row).getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /ลบเอกสาร/ }))
     await waitFor(() => expect(screen.queryByText(docNumber)).toBeNull())
   }
 
