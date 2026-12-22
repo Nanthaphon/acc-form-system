@@ -24,9 +24,10 @@ interface Props {
   total?: number              // all there are, so a filtered count reads "12 จาก 110"
   amount?: number             // the money in what is shown (amountOf)
   extra?: ReactNode           // the page's own tools, at the end of the bar (the column picker)
+  stacked?: boolean           // search and totals on one line, the filters on the line under it
 }
 
-export default function SubmissionFilterBar({ value, onChange, forms, groups, formGroup, employees, resultCount, total, amount, extra }: Props) {
+export default function SubmissionFilterBar({ value, onChange, forms, groups, formGroup, employees, resultCount, total, amount, extra, stacked }: Props) {
   const cls = ui.inputSm
   const set = (patch: Partial<Filters>) => onChange({ ...value, ...patch })
   // A folder picked narrows the forms to its own. The forms are listed under
@@ -59,17 +60,65 @@ export default function SubmissionFilterBar({ value, onChange, forms, groups, fo
     const keepForm = !value.formType || !groupId || forms.some(f => f.formType === value.formType && within(f, groupId))
     set({ groupId, ...(keepForm ? {} : { formType: '' }) })
   }
+  const search = (
+        <div className={`relative w-full ${stacked ? "" : "sm:w-auto"}`}>
+          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400" />
+          <input
+            className={`${cls} w-full pl-8 ${stacked ? "" : "sm:w-56"}`}
+            placeholder="ค้นหา เลขที่ / ชื่อฟอร์ม"
+            value={value.q}
+            onChange={e => set({ q: e.target.value })}
+          />
+        </div>
+  )
+  const summary = (
+        <div className="ml-auto flex items-center gap-3">
+          <span className="whitespace-nowrap text-sm text-stone-500">
+            <span className="font-medium text-stone-900">{resultCount}</span>
+            {total !== undefined && total !== resultCount && <> จาก {total}</>} รายการ
+            {amount !== undefined && <> · ยอดรวม <span className="font-semibold tabular-nums text-stone-900">{formatMoney(amount)}</span> บาท</>}
+          </span>
+          {extra}
+        </div>
+  )
+  if (stacked) {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-[14rem] flex-1">{search}</div>
+          {summary}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+          {groups && groups.length > 0 && (
+            <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-44" ariaLabel="โฟลเดอร์" allLabel="ทุกโฟลเดอร์" options={folderOptions} value={value.groupId} onChange={pickFolder} />
+          )}
+          <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-60" ariaLabel="ฟอร์ม" allLabel="ฟอร์มทั้งหมด" options={formOptions} value={value.formType} onChange={v => set({ formType: v })} />
+          <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-40" ariaLabel="สถานะ" allLabel="สถานะทั้งหมด" options={statusOptions} value={value.status} onChange={v => set({ status: v })} />
+          {employees && (
+            <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-56" ariaLabel="พนักงาน" allLabel="พนักงานทั้งหมด" options={employeeOptions} searchable value={value.emp} onChange={v => set({ emp: v })} />
+          )}
+          {/* 'all' is how an unset date range is kept */}
+          <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-36" ariaLabel="ช่วงวันที่" allLabel="ทุกวันที่" options={dateOptions}
+            value={value.datePreset === 'all' ? '' : value.datePreset} onChange={v => set({ datePreset: v || 'all' })} />
+          {value.datePreset === 'custom' && (
+            <div className="flex items-center gap-2">
+              <DateInput className={`${cls} w-36`} value={value.fromD} onChange={v => set({ fromD: v })} />
+              <span className="text-sm text-stone-400">ถึง</span>
+              <DateInput className={`${cls} w-36`} value={value.toD} onChange={v => set({ toD: v })} />
+            </div>
+          )}
+          {filtering && (
+            <button type="button" onClick={() => onChange(emptyFilters)} className={ui.btnGhost}>
+              <RotateCcw size={15} /> ล้างตัวกรอง
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-full sm:w-auto">
-        <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400" />
-        <input
-          className={`${cls} w-full pl-8 sm:w-56`}
-          placeholder="ค้นหา เลขที่ / ชื่อฟอร์ม"
-          value={value.q}
-          onChange={e => set({ q: e.target.value })}
-        />
-      </div>
+      {search}
       {groups && groups.length > 0 && (
         <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-44" ariaLabel="โฟลเดอร์" allLabel="ทุกโฟลเดอร์" options={folderOptions} value={value.groupId} onChange={pickFolder} />
       )}
@@ -93,14 +142,7 @@ export default function SubmissionFilterBar({ value, onChange, forms, groups, fo
           <RotateCcw size={15} /> ล้างตัวกรอง
         </button>
       )}
-      <div className="ml-auto flex items-center gap-3">
-        <span className="whitespace-nowrap text-sm text-stone-500">
-          <span className="font-medium text-stone-900">{resultCount}</span>
-          {total !== undefined && total !== resultCount && <> จาก {total}</>} รายการ
-          {amount !== undefined && <> · ยอดรวม <span className="font-semibold tabular-nums text-stone-900">{formatMoney(amount)}</span> บาท</>}
-        </span>
-        {extra}
-      </div>
+      {summary}
     </div>
   )
 }

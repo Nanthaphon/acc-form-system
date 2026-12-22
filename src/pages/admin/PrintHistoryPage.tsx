@@ -34,7 +34,8 @@ import { formatMoney } from '../../shared/money'
 import { useLiveSubmissions } from '../../shared/liveSubmissions'
 
 // Roomier than the shared cell: two lines in most cells, so the rows can breathe.
-const TD = 'px-4 py-3.5 text-stone-700'
+const TD = 'border-r border-stone-200 px-4 py-3.5 text-stone-700'
+const TH = 'whitespace-nowrap border-r border-stone-200 px-4 py-3 text-left text-xs font-semibold text-stone-700'
 
 interface Column extends PickableColumn {
   thCls?: string
@@ -207,20 +208,20 @@ export default function PrintHistoryPage() {
         </div>
       )}
       <div className="mb-4 rounded-2xl border border-stone-200/60 bg-white p-3 shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
-        <SubmissionFilterBar value={filters} onChange={changeFilters} forms={forms} groups={groups} formGroup={formGroup} employees={employees}
+        <SubmissionFilterBar stacked value={filters} onChange={changeFilters} forms={forms} groups={groups} formGroup={formGroup} employees={employees}
           resultCount={chains.length} total={allLines} amount={amountOf(chains.map(c => c.latest))}
           extra={<ColumnPicker columns={columns} hidden={hidden} onToggle={toggle} onReset={reset} />} />
       </div>
       <div className={ui.tableCard}>
       <div className={ui.tableScroll}>
-        <table className={ui.table}>
-          <thead className={ui.thead}>
+        <table className="w-full border-collapse text-sm">
+          <thead className="sticky top-0 z-10 border-b border-stone-300 bg-stone-100">
             <tr>
-              {shown.map(c => <th key={c.key} className={`${ui.th} ${c.thCls ?? ''}`}>{c.label}</th>)}
-              <th className={ui.th} aria-label="การจัดการ" />
+              {shown.map(c => <th key={c.key} className={`${TH} ${c.thCls ?? ''}`}>{c.label}</th>)}
+              <th className="px-4 py-3" aria-label="การจัดการ" />
             </tr>
           </thead>
-          <tbody className={ui.tbody}>
+          <tbody className="divide-y divide-stone-200">
             {pager.pageItems.map(({ latest: r, older }) => {
               const showing = open.has(r.id)
               // A document others have signed is no longer changed in place: it
