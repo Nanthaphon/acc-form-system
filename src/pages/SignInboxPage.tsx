@@ -3,7 +3,10 @@ import EmptyRow from '../components/EmptyRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, Inbox, Signature, Undo2 } from 'lucide-react'
-import ActionIconButton from '../components/ActionIconButton'
+import { ActionGroup, ActionGroupItem, PrimaryAction, RowMenu } from '../components/RowActions'
+import Pagination from '../components/Pagination'
+import { usePagination } from '../shared/usePagination'
+import { AVATAR_TONE, initialsOf } from '../shared/initials'
 import { Badge, PageHeader, ui } from '../components/ui'
 import DocNumberCell from '../components/DocNumberCell'
 import TableSkeleton from '../components/TableSkeleton'
@@ -14,12 +17,45 @@ import { notifyReturned, notifySigned } from '../data/notify'
 import { currentTurn, isMyTurn } from '../data/signOrder'
 import { dbErrorMessage } from '../shared/dbError'
 import { listForms } from '../data/formSettings'
-import { formatDate } from '../shared/date'
+import { formatDate, formatDateTime } from '../shared/date'
 import { formatMoney } from '../shared/money'
 import { useLiveSubmissions } from '../shared/liveSubmissions'
 
-// Amount header lines up with its right-aligned cells.
-const thRight = ui.th.replace('text-left', 'text-right')
+// Who asked: initials, the name, and the employee code beneath — as on ประวัติการพิมพ์ทั้งหมด.
+function Requester({ s }: { s: SubmissionSummary }) {
+  const { firstName, lastName } = s.header
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${AVATAR_TONE}`}>
+        {initialsOf(firstName, lastName) || '?'}
+      </span>
+      <div className="min-w-0">
+        <div className="text-stone-900">{firstName} {lastName}</div>
+        <div className="mt-0.5 text-[12px] text-stone-500">{s.createdByEmployeeId}</div>
+      </div>
+    </div>
+  )
+}
+
+// The day, with the time of day under it.
+function When({ at }: { at: number }) {
+  return (
+    <div>
+      <div className="text-stone-900">{formatDate(at)}</div>
+      <div className="mt-0.5 text-[12px] tabular-nums text-stone-500">{formatDateTime(at).slice(11)} น.</div>
+    </div>
+  )
+}
+
+// The form's name over the number.
+function DocCell({ s, name }: { s: SubmissionSummary; name: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="max-w-[260px] truncate font-medium text-stone-900" title={name}>{name}</div>
+      <div className="mt-0.5 text-[12px] tabular-nums text-stone-500"><DocNumberCell sub={s} /></div>
+    </div>
+  )
+}
 
 export default function SignInboxPage() {
   const { profile } = useAuth()
@@ -42,6 +78,9 @@ export default function SignInboxPage() {
   const pendingRows = rows.filter(s => !s.voided && isMyTurn(s.signatures, profile?.uid ?? ''))
   const myTurn = (s: SubmissionSummary) => currentTurn(s.signatures)
   const doneRows = rows.filter(s => myBlocks(s).length > 0 && myBlocks(s).every(b => b.status === 'signed'))
+
+  // Ten lines a page, as on ประวัติการพิมพ์ทั้งหมด.
+  const donePager = usePagination(doneRows, { pageSize: 10, storageKey: 'pageSize:signedHistory' })
 
   async function onSign(s: SubmissionSummary, blockId: string, blockLabel: string) {
     if (!profile?.signatureImage) {
@@ -89,81 +128,98 @@ export default function SignInboxPage() {
           </div>
         )}
 
-        <div className={ui.tableWrap}>
-          <table className={ui.table}>
-            <thead className={ui.thead}>
-              <tr>{['เลขที่', 'ฟอร์ม', 'ผู้ขอ', 'ยอด', 'วันที่', 'ช่องที่ต้องเซ็น', 'จัดการ'].map(h => (
-                <th key={h} className={h === 'ยอด' ? thRight : ui.th}>{h}</th>
-              ))}</tr>
-            </thead>
-            <tbody className={ui.tbody}>
-              {pendingRows.map(r => (
-                <tr key={r.id} className={`${ui.tr} align-top`}>
-                  <td className={`${ui.td} whitespace-nowrap font-medium text-stone-900`}><DocNumberCell sub={r} /></td>
-                  <td className={ui.td}>{formName(r.formType)}</td>
-                  <td className={`${ui.td} whitespace-nowrap`}>{r.header.firstName} {r.header.lastName}</td>
-                  <td className={`${ui.td} whitespace-nowrap text-right tabular-nums`}>{formatMoney(submissionAmount(r))}</td>
-                  <td className={`${ui.td} whitespace-nowrap text-stone-500`}>{formatDate(r.createdAt)}</td>
-                  <td className={ui.td}>{myTurn(r)?.blockLabel}</td>
-                  <td className={`${ui.td} whitespace-nowrap`}>
-                    <div className="flex items-center justify-end gap-1.5">
-                      <ActionIconButton showLabel label="ดูเอกสาร" to={`/submission/${r.id}/preview`} icon={<Eye size={16} />} />
-                      {(() => { const b = myTurn(r); return b && (
-                        <>
-                          <ActionIconButton showLabel label={`ส่งกลับให้แก้ — ไม่อนุมัติช่อง ${b.blockLabel}`} short="ส่งกลับ" tone="red"
-                            icon={<Undo2 size={16} />} onClick={() => onReturn(r, b.blockId)} />
-                          <ActionIconButton showLabel label={`เซ็นช่อง ${b.blockLabel}`} short={`เซ็น ${b.blockLabel}`} tone="green"
-                            icon={<Signature size={16} />} onClick={() => onSign(r, b.blockId, b.blockLabel)} />
-                        </>
-                      ) })()}
-                    </div>
-                  </td>
+        <div className={ui.tableCard}>
+          <div className={ui.tableScroll}>
+            <table className={ui.gridTable}>
+              <thead className={ui.gridThead}>
+                <tr>
+                  <th className={ui.gridTh}>เอกสาร</th>
+                  <th className={ui.gridTh}>ผู้ขอ</th>
+                  <th className={ui.gridTh}>วันที่</th>
+                  <th className={`${ui.gridTh} text-right`}>ยอด (บาท)</th>
+                  <th className={ui.gridTh}>ช่องที่ต้องเซ็น</th>
+                  <th className="px-4 py-3" aria-label="การจัดการ" />
                 </tr>
-              ))}
-              {loading && <TableSkeleton cols={7} rows={4} />}
-              {!loading && pendingRows.length === 0 && (
-                <EmptyRow colSpan={7} icon={<Inbox size={20} />}>ไม่มีเอกสารรอเซ็น</EmptyRow>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className={ui.gridTbody}>
+                {pendingRows.map(r => {
+                  const b = myTurn(r)
+                  return (
+                    <tr key={r.id} className={ui.tr}>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}><DocCell s={r} name={formName(r.formType)} /></td>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}><Requester s={r} /></td>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}><When at={r.createdAt} /></td>
+                      <td className={`${ui.gridTd} whitespace-nowrap text-right font-medium tabular-nums text-stone-900`}>{formatMoney(submissionAmount(r))}</td>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}>{b?.blockLabel}</td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <div className="flex items-center justify-end gap-2">
+                          {/* The step the row waits for comes first and filled; looking, and sending back, are the quieter ones. */}
+                          {b && <PrimaryAction label={`เซ็นช่อง ${b.blockLabel}`} short="เซ็นเอกสาร" icon={<Signature size={15} />} onClick={() => onSign(r, b.blockId, b.blockLabel)} />}
+                          <ActionGroup>
+                            <ActionGroupItem label="ดูเอกสาร" to={`/submission/${r.id}/preview`} icon={<Eye size={16} />} />
+                            {b && <RowMenu items={[{ label: `ส่งกลับให้แก้ — ไม่อนุมัติช่อง ${b.blockLabel}`, icon: <Undo2 size={15} />, danger: true, onClick: () => onReturn(r, b.blockId) }]} />}
+                          </ActionGroup>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {loading && <TableSkeleton cols={6} rows={4} />}
+                {!loading && pendingRows.length === 0 && (
+                  <EmptyRow colSpan={6} icon={<Inbox size={20} />}>ไม่มีเอกสารรอเซ็น</EmptyRow>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
       {/* ประวัติที่ฉันเซ็น */}
       <div className="space-y-3">
         <h2 className={ui.cardTitle}>ประวัติที่ฉันเซ็น ({doneRows.length})</h2>
-        <div className={ui.tableWrap}>
-          <table className={ui.table}>
-            <thead className={ui.thead}>
-              <tr>{['เลขที่', 'ฟอร์ม', 'ผู้ขอ', 'ช่องที่เซ็น', 'วันที่เซ็น', ''].map(h => (
-                <th key={h} className={ui.th}>{h}</th>
-              ))}</tr>
-            </thead>
-            <tbody className={ui.tbody}>
-              {doneRows.map(r => {
-                const mine = myBlocks(r)
-                const lastSignedAt = Math.max(...mine.map(b => b.signedAt ?? 0))
-                return (
-                  <tr key={r.id} className={ui.tr}>
-                    <td className={`${ui.td} whitespace-nowrap font-medium text-stone-900`}><DocNumberCell sub={r} /></td>
-                    <td className={ui.td}>{formName(r.formType)}</td>
-                    <td className={`${ui.td} whitespace-nowrap`}>{r.header.firstName} {r.header.lastName}</td>
-                    <td className={ui.td}>{mine.map(b => b.blockLabel).join(', ')}</td>
-                    <td className={`${ui.td} whitespace-nowrap text-stone-500`}>{lastSignedAt ? formatDate(lastSignedAt) : '-'}</td>
-                    <td className={`${ui.td} whitespace-nowrap`}>
-                      <div className="flex items-center justify-end">
-                        <ActionIconButton label="ดูเอกสาร" to={`/submission/${r.id}/preview`} icon={<Eye size={16} />} />
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-              {loading && <TableSkeleton cols={6} rows={3} />}
-              {!loading && doneRows.length === 0 && (
-                <EmptyRow colSpan={6} icon={<Signature size={20} />}>ยังไม่มีเอกสารที่คุณเซ็น</EmptyRow>
-              )}
-            </tbody>
-          </table>
+        <div className={ui.tableCard}>
+          <div className={ui.tableScroll}>
+            <table className={ui.gridTable}>
+              <thead className={ui.gridThead}>
+                <tr>
+                  <th className={ui.gridTh}>เอกสาร</th>
+                  <th className={ui.gridTh}>ผู้ขอ</th>
+                  <th className={ui.gridTh}>ช่องที่เซ็น</th>
+                  <th className={ui.gridTh}>วันที่เซ็น</th>
+                  <th className="px-4 py-3" aria-label="การจัดการ" />
+                </tr>
+              </thead>
+              <tbody className={ui.gridTbody}>
+                {donePager.pageItems.map(r => {
+                  const mine = myBlocks(r)
+                  const lastSignedAt = Math.max(...mine.map(b => b.signedAt ?? 0))
+                  return (
+                    <tr key={r.id} className={ui.tr}>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}><DocCell s={r} name={formName(r.formType)} /></td>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}><Requester s={r} /></td>
+                      <td className={ui.gridTd}>{mine.map(b => b.blockLabel).join(', ')}</td>
+                      <td className={`${ui.gridTd} whitespace-nowrap`}>{lastSignedAt ? <When at={lastSignedAt} /> : <span className="text-stone-400">-</span>}</td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <div className="flex items-center justify-end">
+                          <ActionGroup>
+                            <ActionGroupItem label="ดูเอกสาร" to={`/submission/${r.id}/preview`} icon={<Eye size={16} />} />
+                          </ActionGroup>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {loading && <TableSkeleton cols={5} rows={3} />}
+                {!loading && doneRows.length === 0 && (
+                  <EmptyRow colSpan={5} icon={<Signature size={20} />}>ยังไม่มีเอกสารที่คุณเซ็น</EmptyRow>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {doneRows.length > 0 && (
+            <Pagination page={donePager.page} pageCount={donePager.pageCount} pageSize={donePager.pageSize} from={donePager.from} to={donePager.to} total={donePager.total}
+              onPage={donePager.setPage} onPageSize={donePager.setPageSize} />
+          )}
         </div>
       </div>
     </div>

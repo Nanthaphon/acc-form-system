@@ -33,10 +33,6 @@ import { PageHeader, ui } from '../../components/ui'
 import { formatMoney } from '../../shared/money'
 import { useLiveSubmissions } from '../../shared/liveSubmissions'
 
-// Roomier than the shared cell: two lines in most cells, so the rows can breathe.
-const TD = 'border-r border-stone-200 px-4 py-3.5 text-stone-700'
-const TH = 'whitespace-nowrap border-r border-stone-200 px-4 py-3 text-left text-xs font-semibold text-stone-700'
-
 interface Column extends PickableColumn {
   thCls?: string
   tdCls: string
@@ -214,14 +210,14 @@ export default function PrintHistoryPage() {
       </div>
       <div className={ui.tableCard}>
       <div className={ui.tableScroll}>
-        <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0 z-10 border-b border-stone-300 bg-stone-100">
+        <table className={ui.gridTable}>
+          <thead className={ui.gridThead}>
             <tr>
-              {shown.map(c => <th key={c.key} className={`${TH} ${c.thCls ?? ''}`}>{c.label}</th>)}
+              {shown.map(c => <th key={c.key} className={`${ui.gridTh} ${c.thCls ?? ''}`}>{c.label}</th>)}
               <th className="px-4 py-3" aria-label="การจัดการ" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-200">
+          <tbody className={ui.gridTbody}>
             {pager.pageItems.map(({ latest: r, older }) => {
               const showing = open.has(r.id)
               // A document others have signed is no longer changed in place: it
@@ -232,7 +228,7 @@ export default function PrintHistoryPage() {
                 <Fragment key={r.id}>
                   <tr className={ui.tr}>
                     {shown.map(c => (
-                      <td key={c.key} className={`${TD} ${c.tdCls}`}>
+                      <td key={c.key} className={`${ui.gridTd} ${c.tdCls}`}>
                         {c.cell(r)}
                       </td>
                     ))}

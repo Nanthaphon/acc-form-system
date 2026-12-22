@@ -87,7 +87,7 @@ export default function Layout() {
     { to: '/', icon: FileText, label: 'แบบฟอร์มเบิกจ่าย', end: true },
     // An admin has two history menus — their own documents and everyone's.
     { to: '/history', icon: History, label: isAdmin ? 'ประวัติของผู้ดูแลระบบ' : 'ประวัติ', count: newDocs, countLabel: `เอกสารใหม่ ${newDocs} ฉบับ` },
-    { to: '/sign', icon: Inbox, label: 'ฟอร์มเอกสารรอเซ็น', count: toSign },
+    { to: '/sign', icon: Inbox, label: 'เอกสารรอเซ็น', count: toSign },
   ]
   const admin: NavItem[] = isAdmin ? [
     { to: '/admin/employees', icon: Users, label: 'ข้อมูลพนักงาน' },

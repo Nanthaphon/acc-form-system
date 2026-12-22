@@ -36,6 +36,13 @@ export const ui = {
   tbody: 'divide-y divide-stone-100',
   tr: 'transition-colors hover:bg-stone-50/70',
   td: 'px-4 py-2.5 text-stone-700',
+  // the ruled table of ประวัติการพิมพ์ทั้งหมด, shared by every list that looks like it:
+  // grid lines, a sticky grey header, roomier rows (two lines in most cells)
+  gridTable: 'w-full border-collapse text-sm',
+  gridThead: 'sticky top-0 z-10 border-b border-stone-300 bg-stone-100',
+  gridTh: 'whitespace-nowrap border-r border-stone-200 px-4 py-3 text-left text-xs font-semibold text-stone-700',
+  gridTd: 'border-r border-stone-200 px-4 py-3.5 text-stone-700',
+  gridTbody: 'divide-y divide-stone-200',
   emptyCell: 'px-4 py-10 text-center text-sm text-stone-400',
 } as const
 

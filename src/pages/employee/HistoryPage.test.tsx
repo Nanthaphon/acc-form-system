@@ -31,6 +31,8 @@ vi.mock('../../data/submissions', async importOriginal => ({
 }))
 
 const rowOf = async (docNumber: string) => (await screen.findByText(docNumber)).closest('tr') as HTMLElement
+// The rare steps (cancel, delete, copy…) wait behind ⋯ on the row.
+const openMenu = (row: HTMLElement) => fireEvent.click(within(row).getByRole('button', { name: 'ตัวเลือกเพิ่มเติม' }))
 const show = () => render(<MemoryRouter><HistoryPage /></MemoryRouter>)
 
 describe('HistoryPage — cancelled and corrected documents', () => {
@@ -61,8 +63,9 @@ describe('HistoryPage — cancelled and corrected documents', () => {
     show()
     const signed = await rowOf('EX-0003')
     expect(within(signed).getByRole('link', { name: /แก้ไขเป็นฉบับใหม่/ })).toHaveAttribute('href', '/form/expense?revise=c')
-    expect(within(signed).getByRole('button', { name: /ยกเลิกเอกสาร/ })).toBeInTheDocument()
-    expect(within(signed).queryByRole('button', { name: /ลบเอกสาร/ })).toBeNull()
+    openMenu(signed)
+    expect(screen.getByRole('menuitem', { name: /ยกเลิกเอกสาร/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /ลบเอกสาร/ })).toBeNull()
   })
 
   // Before the database is ready, a correction would be saved and the original
@@ -72,7 +75,8 @@ describe('HistoryPage — cancelled and corrected documents', () => {
     show()
     const signed = await rowOf('EX-0003')
     expect(within(signed).queryByRole('link', { name: /แก้ไข/ })).toBeNull()
-    expect(within(signed).queryByRole('button', { name: /ยกเลิกเอกสาร/ })).toBeNull()
+    openMenu(signed)
+    expect(screen.queryByRole('menuitem', { name: /ยกเลิกเอกสาร/ })).toBeNull()
     vi.mocked(voidingAvailable).mockReturnValue(true)
   })
 })
