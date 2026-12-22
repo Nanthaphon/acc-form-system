@@ -23,7 +23,7 @@ const ADMIN_CLOSED_KEY = 'sidebar:adminClosed'
 const navLinkClass = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-lg py-2 text-sm transition-colors ${collapsed ? 'justify-center px-2' : 'px-3.5'} ${
     isActive
-      ? 'bg-clay-600 text-white shadow-[0_4px_14px_rgba(30,78,140,0.35)]'
+      ? 'bg-clay-600 text-white shadow-[0_4px_14px_rgba(0,132,59,0.35)]'
       : 'text-clay-200 hover:bg-white/[.06] hover:text-white'
   }`
 const iconBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-clay-200 transition-colors hover:bg-white/[.08] hover:text-white'
@@ -222,7 +222,7 @@ export default function Layout() {
       </aside>
       {/* bottom padding: the chat button floats over the page's last line */}
       {/* A soft navy wash behind the top of every page, fading into the page grey. */}
-      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#E6EDF7_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
+      <main className="min-w-0 flex-1 bg-[linear-gradient(180deg,#E7F6EC_0px,#F7F9FA_260px)] px-4 pb-24 pt-[4.5rem] md:p-8 md:pb-24">
         <Outlet />
       </main>
       {/* Not on the inbox itself, where admins already answer — the button would sit over its reply box. */}

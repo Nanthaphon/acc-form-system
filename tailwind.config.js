@@ -11,18 +11,20 @@ export default {
       // sea green. That is deliberate — the theme can be re-toned without
       // touching class names in a thousand places.
       colors: {
-        // navy (กรมท่า) — the brand colour (buttons / highlights / sidebar), base #1E4E8C
+        // LINE MAN green — the brand colour (buttons / highlights / sidebar).
+        // The bright brand green (#00B14F) gives white text only 2.8:1, so the
+        // action shade 600 is the darker #00843B (white text = 4.8:1, AA).
         clay: {
-          50: '#EEF3FA',
-          100: '#DCE6F4',
-          200: '#C2D3EB',
-          300: '#98B3DA',
-          400: '#6A8EC4',
-          500: '#3F6BA8',
-          600: '#1E4E8C',  // white text on this = 8.3:1, passes WCAG AA
-          700: '#183F72',
-          800: '#13325A',
-          900: '#0F2742',  // darkest — sidebar background
+          50: '#E9F8EF',
+          100: '#D0F0DC',
+          200: '#A6E3BE',
+          300: '#6FD299',
+          400: '#33BC6E',
+          500: '#00A046',
+          600: '#00843B',  // white text on this = 4.8:1, passes WCAG AA
+          700: '#006A30',
+          800: '#005226',
+          900: '#0B3B22',  // darkest — sidebar background
         },
         // surfaces — cool light greys
         sand: {
