@@ -152,7 +152,7 @@ export default function Layout() {
       {drawerOpen && <div aria-hidden onClick={() => setDrawerOpen(false)} className="fixed inset-0 z-40 bg-black/40 md:hidden" />}
       <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col bg-clay-600 pb-4 text-white transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0 ${
         drawerOpen ? 'translate-x-0' : '-translate-x-full'
-      } ${collapsed ? 'w-[4.5rem]' : 'w-[17.5rem]'}`}>
+      } ${collapsed ? 'w-[4.5rem]' : 'w-[16rem]'}`}>
         <div className={`flex items-center gap-2.5 py-5 text-base font-semibold text-white ${collapsed ? 'flex-col px-2' : 'px-5'}`}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center">
             <img src="/logo.webp" alt="" className="h-full w-full object-contain" />
