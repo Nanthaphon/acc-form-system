@@ -15,10 +15,10 @@ describe('NavCountBadge', () => {
     expect(screen.getByLabelText('รอเซ็น 120 ฉบับ')).toHaveTextContent('99+')
   })
 
-  it('is a flat red on the highlighted (white) row, a shaded red elsewhere', () => {
+  it('is green on the highlighted (white) row, white on the green sidebar', () => {
     const { rerender } = render(<NavCountBadge count={1} label="รอเซ็น 1 ฉบับ" active />)
-    expect(screen.getByLabelText('รอเซ็น 1 ฉบับ')).toHaveClass('bg-brick-600')
+    expect(screen.getByLabelText('รอเซ็น 1 ฉบับ')).toHaveClass('bg-clay-600')
     rerender(<NavCountBadge count={1} label="รอเซ็น 1 ฉบับ" />)
-    expect(screen.getByLabelText('รอเซ็น 1 ฉบับ')).toHaveClass('from-brick-500')
+    expect(screen.getByLabelText('รอเซ็น 1 ฉบับ')).toHaveClass('bg-white')
   })
 })
