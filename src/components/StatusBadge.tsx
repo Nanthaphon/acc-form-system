@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Check, Clock3, Undo2, UserRound } from 'lucide-react'
+import { Ban, Check, Undo2 } from 'lucide-react'
 import { signQueue } from '../data/signOrder'
 import type { LineState } from '../data/signOrder'
 import type { SubmissionSummary } from '../types/schema'
@@ -99,7 +99,7 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
             top: pos.y,
             transform: pos.placement === 'top' ? 'translate(-50%,-100%)' : 'translate(-50%,0)',
           }}
-          className="pointer-events-none z-[200] w-[300px] rounded-lg border border-stone-200 bg-white p-2 text-left text-xs text-stone-700 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+          className="pointer-events-none z-[200] w-[300px] rounded-lg border border-stone-200 bg-white p-3 text-left text-xs text-stone-700 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         >
           {returned ? (
             <div className="space-y-1.5">
@@ -127,36 +127,30 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
               )}
             </div>
           ) : <>
-          <div className="mb-2 flex items-center justify-between gap-2 border-b border-stone-100 pb-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-600">
-                <Clock3 size={15} strokeWidth={2.2} />
-              </span>
-              <div className="min-w-0">
-                <div className="font-semibold text-stone-900">ลำดับการเซ็น</div>
-                <div className="text-[11px] text-stone-500">{pendingCountText(pending.length)}</div>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
-              {pending.length}/{sub.signatures?.length ?? pending.length}
-            </span>
+          {/* The same steps as in the table, as a timeline: who, and when or where it stands. */}
+          <div className="mb-2.5 flex items-baseline justify-between gap-2 px-1">
+            <span className="text-sm font-semibold text-stone-900">ลำดับการเซ็น</span>
+            <span className="text-[11px] text-stone-500">{pendingCountText(pending.length)}</span>
           </div>
-          <ul className="space-y-1">
+          <ol className="px-1">
             {queue.map(({ line: x, state }, i) => (
-              <li key={i} className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${state === 'now' ? 'bg-ochre-50' : 'bg-stone-50'}`}>
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-stone-500 ring-1 ring-stone-200">
-                  {state === 'signed' ? <Check size={12} strokeWidth={2.4} className="text-olive-600" /> : state === 'now' ? <Clock3 size={12} strokeWidth={2.2} className="text-ochre-600" /> : <UserRound size={12} strokeWidth={2.2} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] text-stone-500">{x.blockLabel}</span>
-                  <span className={`block truncate font-medium ${state === 'queued' ? 'text-stone-500' : 'text-stone-900'}`}>{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}</span>
-                </span>
-                <span className="shrink-0 pt-0.5 text-[11px] text-stone-500">
-                  {state === 'signed' ? (x.signedAt ? formatDateTime(x.signedAt) : 'เซ็นแล้ว') : state === 'now' ? 'กำลังรอ' : 'รอคิว'}
-                </span>
+              <li key={i} className="flex gap-2.5">
+                <div className="flex flex-col items-center">
+                  <Dot step={state} />
+                  {i < queue.length - 1 && <span className={`my-0.5 w-0.5 flex-1 ${state === 'signed' ? 'bg-olive-600' : 'bg-stone-200'}`} />}
+                </div>
+                <div className={`flex min-w-0 flex-1 items-start justify-between gap-3 ${i < queue.length - 1 ? 'pb-3' : ''}`}>
+                  <div className="min-w-0">
+                    <div className="truncate text-[11px] leading-4 text-stone-500">{x.blockLabel}</div>
+                    <div className={`truncate leading-5 ${state === 'queued' ? 'text-stone-500' : 'font-medium text-stone-900'}`}>{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}</div>
+                  </div>
+                  <span className={`shrink-0 pt-0.5 text-[11px] leading-4 ${state === 'now' ? 'font-semibold text-ochre-700' : 'text-stone-500'}`}>
+                    {state === 'signed' ? (x.signedAt ? formatDateTime(x.signedAt) : 'เซ็นแล้ว') : state === 'now' ? 'กำลังรอ' : 'รอคิว'}
+                  </span>
+                </div>
               </li>
             ))}
-          </ul>
+          </ol>
           </>}
           <span
             className={
