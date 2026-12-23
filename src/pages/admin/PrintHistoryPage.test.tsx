@@ -5,6 +5,7 @@ import PrintHistoryPage from './PrintHistoryPage'
 import { deleteSubmission, listAllSubmissions, setDocStatus } from '../../data/submissions'
 import { uiConfirm } from '../../components/dialog/dialogService'
 import type { DocSignature, SubmissionSummary } from '../../types/schema'
+import { setNavAction } from '../../shared/navAction'
 
 const doc = (id: string, docNumber: string, more: Partial<SubmissionSummary> = {}): SubmissionSummary => ({
   id, docNumber, formType: 'expense', createdBy: 'u1', createdByEmployeeId: '1010154',
@@ -47,7 +48,7 @@ vi.mock('../../components/dialog/dialogService', () => ({ uiAlert: vi.fn(), uiCo
 const show = () => render(<MemoryRouter><PrintHistoryPage /></MemoryRouter>)
 const rowOf = async (docNumber: string) => (await screen.findByText(docNumber)).closest('tr') as HTMLElement
 
-beforeEach(() => { vi.mocked(setDocStatus).mockClear() })
+beforeEach(() => { vi.mocked(setDocStatus).mockClear(); setNavAction('POP') })
 
 describe('ประวัติทั้งหมด — เอกสารที่แก้ไขแล้ว', () => {
   it('แสดงฉบับล่าสุดบรรทัดเดียว พับฉบับก่อนหน้าไว้ข้างใน', async () => {
@@ -218,5 +219,65 @@ describe('ประวัติทั้งหมด — ยอดรวมใ�
     expect(await screen.findByText('GAC-0050')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /เซ็นครบ\s*\d/ })).toBeNull()
     expect(screen.getByText(/ยอดรวม/)).toBeInTheDocument()
+  })
+})
+
+// Opening a document from the list and pressing กลับ used to land on page 1 with
+// no filters: the list was rebuilt from nothing and the line had to be found again.
+describe('ประวัติทั้งหมด — กดย้อนกลับแล้วอยู่ที่เดิม', () => {
+  // 25 plain documents, ten to a page: GAC-100…GAC-109, then 110…119, then 120…124
+  const many = Array.from({ length: 25 }, (_, i) => doc(`m${i}`, `GAC-${100 + i}`))
+  beforeEach(() => { vi.mocked(listAllSubmissions).mockImplementation(() => Promise.resolve(many)) })
+  afterEach(() => { vi.mocked(listAllSubmissions).mockImplementation(() => Promise.resolve(rows)) })
+
+  it('กลับมาที่หน้าที่ดูอยู่ ไม่ใช่หน้าแรก', async () => {
+    const first = show()
+    await screen.findByText('GAC-100')
+    fireEvent.click(screen.getByRole('button', { name: 'หน้าถัดไป' }))
+    expect(await screen.findByText('GAC-110')).toBeInTheDocument()
+
+    first.unmount()                                  // off to a document…
+    show()                                           // …and back
+    expect(await screen.findByText('GAC-110')).toBeInTheDocument()
+    expect(screen.queryByText('GAC-100')).toBeNull()
+  })
+
+  it('กลับมาพร้อมตัวกรองที่ค้นไว้ และหน้าที่เลือกในผลที่ค้น', async () => {
+    const first = show()
+    await screen.findByText('GAC-100')
+    fireEvent.change(screen.getByPlaceholderText('ค้นหา เลขที่ / ชื่อฟอร์ม'), { target: { value: 'GAC-11' } })
+    // GAC-110…119: exactly one page — and the search is still in the box on return
+    expect(await screen.findByText('GAC-115')).toBeInTheDocument()
+    expect(screen.queryByText('GAC-100')).toBeNull()
+
+    first.unmount()
+    show()
+    expect(await screen.findByText('GAC-115')).toBeInTheDocument()
+    expect(screen.queryByText('GAC-100')).toBeNull()
+    expect(screen.getByPlaceholderText('ค้นหา เลขที่ / ชื่อฟอร์ม')).toHaveValue('GAC-11')
+  })
+
+  it('เปิดจากเมนูใหม่ ก็เริ่มที่หน้าแรกเหมือนเดิม ไม่หยิบของที่ค้างไว้มา', async () => {
+    const first = show()
+    await screen.findByText('GAC-100')
+    fireEvent.click(screen.getByRole('button', { name: 'หน้าถัดไป' }))
+    await screen.findByText('GAC-110')
+    first.unmount()
+
+    setNavAction('PUSH')                             // a click on the menu, not กลับ
+    show()
+    expect(await screen.findByText('GAC-100')).toBeInTheDocument()
+    expect(screen.queryByText('GAC-110')).toBeNull()
+  })
+
+  it('ฉบับเก่าที่กางไว้ ยังกางอยู่เมื่อกลับมา', async () => {
+    vi.mocked(listAllSubmissions).mockImplementation(() => Promise.resolve(rows))
+    const first = show()
+    fireEvent.click(await screen.findByRole('button', { name: /ดูฉบับก่อนหน้า 1 ฉบับ/ }))
+    expect(await screen.findByText('GAC-0048')).toBeInTheDocument()
+
+    first.unmount()
+    show()
+    expect(await screen.findByText('GAC-0048')).toBeInTheDocument()
   })
 })

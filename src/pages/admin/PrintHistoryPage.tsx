@@ -23,6 +23,7 @@ import type { Filters } from '../../shared/submissionFilter'
 import { emptyFilters, applyFilters } from '../../shared/submissionFilter'
 import { useHiddenColumns } from '../../shared/useHiddenColumns'
 import { usePagination } from '../../shared/usePagination'
+import { useRememberedScroll, useRememberedState } from '../../shared/rememberedView'
 import Pagination from '../../components/Pagination'
 import TableSkeleton from '../../components/TableSkeleton'
 import { recall, remember } from '../../shared/cache'
@@ -47,8 +48,11 @@ export default function PrintHistoryPage() {
   const [forms, setForms] = useState<FormSettings[]>([])
   const [groups, setGroups] = useState<FormGroup[]>([])
   const [vcounts, setVcounts] = useState<Record<string, number>>({})
-  const [filters, setFilters] = useState<Filters>(emptyFilters)
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  // Where the list was left — filters, folded-open lines, page, scroll — comes
+  // back with the person who comes back to it (shared/rememberedView).
+  const [filters, setFilters] = useRememberedState<Filters>('printHistory:filters', emptyFilters)
+  const [openIds, setOpenIds] = useRememberedState<string[]>('printHistory:open', [])
+  const open = useMemo(() => new Set(openIds), [openIds])
   const navigate = useNavigate()
   // v2: พิมพ์ล่าสุด starts hidden; a new key so the default reaches people who opened the page before.
   const { hidden, toggle, reset } = useHiddenColumns('cols:printHistory:v2', ['lastPrinted'])
@@ -64,7 +68,7 @@ export default function PrintHistoryPage() {
   }, [])
 
   function toggleOpen(id: string) {
-    setOpen(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setOpenIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]))
   }
 
   async function onDelete(r: SubmissionSummary) {
@@ -86,7 +90,8 @@ export default function PrintHistoryPage() {
   const chains = chainRows(filtered, rows)
   // Ten lines a page. A filter change starts again from page 1; deleting or
   // cancelling keeps the page open (or steps back one if it was the last line).
-  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:printHistory' })
+  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:printHistory', rememberKey: 'printHistory:page' })
+  useRememberedScroll('printHistory', rows.length > 0)
   // Counted in lines, as the table and the pager count them — a corrected
   // document and its earlier rounds are one line.
   const allLines = chainRows(rows).length

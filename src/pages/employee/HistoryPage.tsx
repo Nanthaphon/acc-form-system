@@ -2,7 +2,7 @@ import { uiAlert, uiConfirm } from '../../components/dialog/dialogService'
 import { dbErrorMessage } from '../../shared/dbError'
 import OlderVersionRow, { roundLabel } from '../../components/OlderVersionRow'
 import EmptyRow from '../../components/EmptyRow'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Ban, ChevronDown, ChevronRight, Copy, FilePen, History, Pencil, Printer, RotateCcw, Send, Signature, Trash2 } from 'lucide-react'
@@ -29,6 +29,7 @@ import Pagination from '../../components/Pagination'
 import TableSkeleton from '../../components/TableSkeleton'
 import { recall, remember } from '../../shared/cache'
 import { usePagination } from '../../shared/usePagination'
+import { useRememberedScroll, useRememberedState } from '../../shared/rememberedView'
 import { chainRows, chainLength } from '../../shared/revisionChain'
 import { PageHeader, ui } from '../../components/ui'
 import ColumnPicker from '../../components/ColumnPicker'
@@ -50,10 +51,13 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(() => recall(mineKey) === undefined)
   const [forms, setForms] = useState<FormSettings[]>([])
   const [vcounts, setVcounts] = useState<Record<string, number>>({})
-  const [filters, setFilters] = useState<Filters>(emptyFilters)
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  // Where the list was left — filters, folded-open lines, page, scroll — comes
+  // back with the person who comes back to it (shared/rememberedView).
+  const [filters, setFilters] = useRememberedState<Filters>('myHistory:filters', emptyFilters)
+  const [openIds, setOpenIds] = useRememberedState<string[]>('myHistory:open', [])
+  const open = useMemo(() => new Set(openIds), [openIds])
   function toggleOpen(id: string) {
-    setOpen(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setOpenIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]))
   }
   const [signers, setSigners] = useState<Signer[]>([])
   const [groups, setGroups] = useState<FormGroup[]>([])
@@ -76,7 +80,8 @@ export default function HistoryPage() {
   // A corrected document and the rounds before it are one line, folded.
   const chains = chainRows(filtered, rows)
   // Ten lines a page, as on ประวัติการพิมพ์ทั้งหมด; a filter change starts at page 1.
-  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:myHistory' })
+  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:myHistory', rememberKey: 'myHistory:page' })
+  useRememberedScroll('myHistory', rows.length > 0)
   function changeFilters(f: Filters) { setFilters(f); pager.setPage(1) }
   // The filter offers only the folders and forms this person may use (and any
   // their own documents were made on).

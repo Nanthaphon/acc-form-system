@@ -21,6 +21,7 @@ import { emptyFilters, applyFilters } from '../../shared/submissionFilter'
 import { canManageLogin, isSuperAdmin, passwordState, PASSWORD_STATE, roleLabel, roleTone } from '../../shared/roles'
 import { chainRows, chainLength } from '../../shared/revisionChain'
 import { usePagination } from '../../shared/usePagination'
+import { useRememberedScroll, useRememberedState } from '../../shared/rememberedView'
 import SubmissionFilterBar from '../../components/SubmissionFilterBar'
 import Pagination from '../../components/Pagination'
 import { ActionGroup, ActionGroupItem } from '../../components/RowActions'
@@ -82,7 +83,9 @@ export default function EmployeeDetailPage() {
   const [groups, setGroups] = useState<AccessGroup[]>([])
   const [folders, setFolders] = useState<FormGroup[]>([])
   const [vcounts, setVcounts] = useState<Record<string, number>>({})
-  const [filters, setFilters] = useState<Filters>(emptyFilters)
+  // One memory per person: coming back from a document of Somchai's must not
+  // land on Anucha's filters.
+  const [filters, setFilters] = useRememberedState<Filters>(`employeeDocs:${uid}:filters`, emptyFilters)
   const [settingPassword, setSettingPassword] = useState(false)
   const [changingUsername, setChangingUsername] = useState(false)
 
@@ -120,7 +123,8 @@ export default function EmployeeDetailPage() {
   // As on ประวัติการพิมพ์ทั้งหมด: a corrected document and its earlier rounds
   // are one line, ten lines a page.
   const chains = chainRows(filtered, subs)
-  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:employeeDocs' })
+  const pager = usePagination(chains, { pageSize: 10, storageKey: 'pageSize:employeeDocs', rememberKey: `employeeDocs:${uid}:page` })
+  useRememberedScroll(`employeeDocs:${uid}`, !!profile)
   function changeFilters(f: Filters) { setFilters(f); pager.setPage(1) }
 
   if (!profile) return (

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom'
+import { setNavAction } from './shared/navAction'
 import './index.css'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
@@ -62,6 +63,12 @@ const router = createBrowserRouter([
     ],
   },
 ])
+
+// Tell the lists how each page was reached, so one reached by going BACK puts
+// itself back as it was left — its page, filters and place on the screen — and
+// one reached from the menu starts clean (shared/navAction, rememberedView).
+setNavAction(router.state.historyAction)
+router.subscribe(state => setNavAction(state.historyAction))
 
 // Scrolling while a number field is focused would silently change its value
 // (e.g. an amount). Drop focus on wheel so the page scrolls instead.

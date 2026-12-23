@@ -6,6 +6,7 @@ import { Eye, Inbox, Signature, Undo2 } from 'lucide-react'
 import { ActionGroup, ActionGroupItem, PrimaryAction, RowMenu } from '../components/RowActions'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../shared/usePagination'
+import { useRememberedScroll } from '../shared/rememberedView'
 import { AVATAR_TONE, initialsOf } from '../shared/initials'
 import { Badge, PageHeader, ui } from '../components/ui'
 import DocNumberCell from '../components/DocNumberCell'
@@ -80,7 +81,8 @@ export default function SignInboxPage() {
   const doneRows = rows.filter(s => myBlocks(s).length > 0 && myBlocks(s).every(b => b.status === 'signed'))
 
   // Ten lines a page, as on ประวัติการพิมพ์ทั้งหมด.
-  const donePager = usePagination(doneRows, { pageSize: 10, storageKey: 'pageSize:signedHistory' })
+  const donePager = usePagination(doneRows, { pageSize: 10, storageKey: 'pageSize:signedHistory', rememberKey: 'signInbox:donePage' })
+  useRememberedScroll('signInbox', !loading)
 
   async function onSign(s: SubmissionSummary, blockId: string, blockLabel: string) {
     if (!profile?.signatureImage) {
