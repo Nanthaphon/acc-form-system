@@ -282,5 +282,6 @@ describe('the logo for Excel', () => {
     expect(fitLogo({ width: 200, height: 100 }, 44)).toEqual({ width: 44, height: 22 })
     expect(fitLogo({ width: 100, height: 200 }, 44)).toEqual({ width: 22, height: 44 })
     expect(fitLogo({ width: 10, height: 10 }, 44)).toEqual({ width: 44, height: 44 })
+    expect(fitLogo({ width: 100, height: 100 }, 120, 60)).toEqual({ width: 60, height: 60 })   // a wide box is limited by its height
   })
 })

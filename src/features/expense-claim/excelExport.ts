@@ -94,7 +94,7 @@ function paragraphLines(source: string | undefined, values: Record<string, strin
 
 // A column's width is in characters of the default font; about 7 pixels each, plus 5 of padding.
 const px = (chars: number) => Math.round(chars * 7 + 5)
-const LOGO_BOX = 44           // the logo's square, as on the printed sheet (h-10 w-10, a little larger on screen)
+const LOGO_BOX = 64           // the logo fills the heading's two rows beside the name; this is the least width it is given
 const sumChars = (w: number[], from: number, to: number) => w.slice(from, to).reduce((s, x) => s + x, 0)
 
 // Thai vowels and tone marks sit above or below a letter and take no room of their own.
@@ -240,6 +240,13 @@ export function documentSheet(doc: ExcelDocument, logo?: LogoImage | null): Shee
 
   const topRow = L.next
   const addressHeight = Math.max(21, linesIn(address, brandChars) * LINE_PT + 6)
+  // The logo takes the whole corner: the columns before the name, the height of the two heading rows.
+  let logoArea = { w: LOGO_BOX, h: LOGO_BOX }
+  if (logo) {
+    let w = 0
+    for (let k = 0; k < textStart; k++) w += px(widths[k])
+    logoArea = { w: Math.max(24, w - 10), h: Math.max(24, Math.round((25 + addressHeight) * 4 / 3) - 10) }
+  }
   const boxRow = (first: boolean): Place[] => Array.from({ length: titleCols }, (_, k) => ({
     c: brandEnd + k, cell: { v: first && k === 0 ? title : '', s: 'pTitleBox' } as Cell,
   }))
@@ -436,7 +443,7 @@ export function documentSheet(doc: ExcelDocument, logo?: LogoImage | null): Shee
     paragraph(notes, 'pNote', 13, 1.15)
   }
 
-  const image = logo ? { ...fitLogo(logo, LOGO_BOX) } : null
+  const image = logo ? fitLogo(logo, logoArea.w, logoArea.h) : null
   return {
     name: sheetName(doc.docNumber),
     cols: widths.map(width => ({ width })),
@@ -444,7 +451,8 @@ export function documentSheet(doc: ExcelDocument, logo?: LogoImage | null): Shee
     rowHeights: L.heights,
     merges: L.merges,
     images: logo && image ? [{
-      bytes: logo.bytes, type: logo.type, col: 0, row: 0, dx: 4, dy: 4, width: image.width, height: image.height, name: 'Logo',
+      bytes: logo.bytes, type: logo.type, col: 0, row: 0, dx: 5, dy: 5 + Math.round((logoArea.h - image.height) / 2),
+      width: image.width, height: image.height, name: 'Logo',
     }] : undefined,
     hideGridlines: true,
     margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5 },

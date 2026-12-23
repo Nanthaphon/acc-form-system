@@ -105,8 +105,8 @@ export async function logoForExcel(src: string | null | undefined): Promise<Logo
   } catch { return null }
 }
 
-/** The logo's size on the sheet: fitted inside a square, the way the printed one is (object-contain). */
-export function fitLogo(logo: Pick<LogoImage, 'width' | 'height'>, box: number): { width: number; height: number } {
-  const scale = box / Math.max(logo.width, logo.height)
+/** The logo's size on the sheet: fitted inside a box, the way the printed one is (object-contain). */
+export function fitLogo(logo: Pick<LogoImage, 'width' | 'height'>, boxWidth: number, boxHeight = boxWidth): { width: number; height: number } {
+  const scale = Math.min(boxWidth / logo.width, boxHeight / logo.height)
   return { width: Math.max(1, Math.round(logo.width * scale)), height: Math.max(1, Math.round(logo.height * scale)) }
 }
