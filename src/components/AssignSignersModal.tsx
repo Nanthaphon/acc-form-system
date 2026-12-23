@@ -1,6 +1,6 @@
 import { uiAlert, uiConfirm } from './dialog/dialogService'
 import { useState } from 'react'
-import { CheckCircle2, Clock3, Eraser, PenLine, Send, Signature, X } from 'lucide-react'
+import { Check, CheckCircle2, Clock3, Eraser, PenLine, Send, Signature, X } from 'lucide-react'
 import type { SubmissionSummary, FormSettings, DocSignature } from '../types/schema'
 import { formSignatureBlocks } from '../types/schema'
 import { assignSigners, canRemoveSignature, signBlockAsSelf, signDocument, unsignDocument } from '../data/submissions'
@@ -31,9 +31,21 @@ interface Props {
 // The small button at the end of a signer line.
 const ROW_BTN = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60'
 
-function Step({ title }: { title: string }) {
-  return <h3 className="mb-2.5 text-xs font-semibold text-stone-500">{title}</h3>
+// The number of a step on the rail, or a tick once its line is signed.
+function Rail({ n, signed, last }: { n: number; signed: boolean; last: boolean }) {
+  return (
+    <div className="flex flex-col items-center">
+      <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+        signed ? 'bg-olive-600 text-white' : 'border-2 border-stone-300 bg-white text-stone-600'
+      }`}>
+        {signed ? <Check size={13} strokeWidth={3} /> : n}
+      </span>
+      {!last && <span aria-hidden className={`my-1 w-0.5 flex-1 ${signed ? 'bg-olive-600' : 'bg-stone-200'}`} />}
+    </div>
+  )
 }
+
+const CHIP = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium'
 
 // One place for everything about a document's signatures: the requester signs
 // their own line (or takes their signature back off), and picks who signs the
@@ -155,6 +167,11 @@ export default function AssignSignersModal({ submission, settings, signers, curr
     } finally { setBusy(false) }
   }
 
+  // How the lines will go, in words, at the foot of the dialog.
+  const toSend = open.filter(b => assign[b.id]).length
+  const onPaper = open.length - toSend
+  const summary = [toSend > 0 && `ส่งให้เซ็น ${toSend} คน`, onPaper > 0 && `เซ็นบนกระดาษ ${onPaper} ช่อง`].filter(Boolean).join(' · ')
+
   return (
     // Centred on the screen; a screen too short for it scrolls instead.
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40">
@@ -163,7 +180,7 @@ export default function AssignSignersModal({ submission, settings, signers, curr
           role="dialog"
           aria-modal="true"
           aria-label={`เซ็น / ส่งเซ็น ${submission.docNumber}`}
-          className="w-full max-w-3xl rounded-lg border border-stone-200 bg-white shadow-2xl"
+          className="w-full max-w-2xl rounded-lg border border-stone-200 bg-white shadow-2xl"
           onClick={e => e.stopPropagation()}
         >
           <div className="flex items-center gap-3 border-b border-stone-100 px-6 py-4">
@@ -177,93 +194,106 @@ export default function AssignSignersModal({ submission, settings, signers, curr
             </div>
             <button onClick={onClose} aria-label="ปิด" className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-600"><X size={18} /></button>
           </div>
-  
-          <div className="space-y-6 px-6 py-5">
-            {ownBlock && (
-              <section>
-                <Step title={`ลายเซ็นของคุณ · ช่อง “${ownBlock.label}”`} />
-                <OwnSignatureToggle
-                  signature={ownSigned ? (ownSig?.signatureImage ?? currentSignature) : currentSignature}
-                  blockLabel={ownBlock.label}
-                  on={signMine}
-                  onChange={setSignMine}
-                  fullWidth
-                  upload={{ uid: currentUid, onUploaded: refreshProfile }}
-                  texts={ownSigned ? {
-                    on: 'เซ็นแล้ว',
-                    onHint: formatDateTime(ownSig?.signedAt),
-                    off: 'จะเอาลายเซ็นออก',
-                  } : {
-                    on: 'ลงลายเซ็นของฉัน',
-                    off: 'ไม่ใส่ลายเซ็นของฉัน',
-                  }}
-                />
-              </section>
-            )}
-  
-            {others.length > 0 && (
-              <section>
-                <Step title="ผู้เซ็นช่องอื่น" />
-                <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
-                  {others.map(b => {
-                    const sig = sigFor(b.id)
-                    const picked = assign[b.id] ?? ''
-                    return (
-                      <div key={b.id} className="grid min-h-[60px] grid-cols-1 items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
-                        <span className="text-sm font-medium text-stone-800">{b.label}</span>
-                        {sig?.status === 'signed' ? (
-                          <>
-                            <span className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-olive-50 px-3 py-1 text-xs font-medium text-olive-700">
-                              <CheckCircle2 size={14} /> เซ็นแล้วโดย {sig.assignedName} · {formatDateTime(sig.signedAt)}
-                            </span>
-                            {canRemoveSignature(sig, currentUid) ? (
-                              <button type="button" disabled={!!rowBusy} onClick={() => unsignNow(b.id, b.label, sig.assignedName)}
-                                className={`${ROW_BTN} border-rose-200 bg-white text-brick-600 hover:bg-rose-50 justify-self-start sm:justify-self-end`}>
-                                {rowBusy === b.id ? <Spinner size={14} /> : <Eraser size={14} />} ลบลายเซ็น
-                              </button>
-                            ) : <span />}
-                          </>
-                        ) : (
-                          <>
-                            <div className="min-w-0">
-                              <SignerSelect
-                                className={`${ui.inputSm} w-full`}
-                                ariaLabel={`ผู้เซ็นช่อง ${b.label}`}
-                                value={picked}
-                                onChange={uid => setAssign({ ...assign, [b.id]: uid })}
-                                // The requester never signs another line of their own document.
-                                signers={signers.filter(s => s.uid !== submission.createdBy)}
-                                emptyLabel="— ไม่ส่งใคร (เซ็นบนกระดาษ) —"
-                              />
-                            </div>
-                            <div className="flex items-center gap-2 justify-self-start sm:justify-self-end">
-                              {sig?.status === 'pending' && sig.assignedUid === picked ? (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ochre-50 px-2.5 py-1 text-xs font-medium text-ochre-700"><Clock3 size={13} /> รอเซ็น</span>
-                              ) : picked ? (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-clay-50 px-2.5 py-1 text-xs font-medium text-clay-700"><Send size={13} /> จะส่งให้เซ็น</span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-500"><PenLine size={13} /> เซ็นบนกระดาษ</span>
-                              )}
-                              {/* An admin can sign any line on the spot, without sending it anywhere. */}
-                              {/* Never on one's own document: the requester signs only their own line. */}
-                              {canSignAny && currentSignature && submission.createdBy !== currentUid && (
-                                <button type="button" disabled={!!rowBusy} onClick={() => signNow(b.id, b.label)}
-                                  className={`${ROW_BTN} border-clay-200 bg-white text-clay-700 hover:bg-clay-50`}>
-                                  {rowBusy === b.id ? <Spinner size={14} /> : <Signature size={14} />} เซ็นตรงนี้
-                                </button>
-                              )}
-                            </div>
-                          </>
+
+          {/* One line-up, in signing order: the requester's own line first, then each
+              line down to the last. The system sends it to one person at a time. */}
+          <div className="px-6 py-5">
+            <h3 className="mb-4 flex items-baseline justify-between gap-3 text-sm font-semibold text-stone-900">
+              ลำดับการเซ็น
+              <span className="text-xs font-normal text-stone-500">ส่งให้ทีละคนตามลำดับ</span>
+            </h3>
+            <ol>
+              {ownBlock && (
+                <li className="flex gap-3">
+                  <Rail n={1} signed={ownSigned} last={others.length === 0} />
+                  <div className={`min-w-0 flex-1 ${others.length > 0 ? 'pb-5' : ''}`}>
+                    <div className="mb-1.5 flex min-h-6 items-center text-sm font-semibold text-stone-900">{ownBlock.label}</div>
+                    <OwnSignatureToggle
+                      signature={ownSigned ? (ownSig?.signatureImage ?? currentSignature) : currentSignature}
+                      blockLabel={ownBlock.label}
+                      on={signMine}
+                      onChange={setSignMine}
+                      fullWidth
+                      upload={{ uid: currentUid, onUploaded: refreshProfile }}
+                      texts={ownSigned ? {
+                        on: 'เซ็นแล้ว',
+                        onHint: formatDateTime(ownSig?.signedAt),
+                        off: 'จะเอาลายเซ็นออก',
+                        offHint: 'ลายเซ็นจะถูกลบออกจากช่องนี้',
+                      } : {
+                        on: 'ลงลายเซ็นของฉัน',
+                        onHint: 'ใช้ลายเซ็นที่อัปโหลดไว้ในระบบ',
+                        off: 'ไม่ใส่ลายเซ็นของฉัน',
+                        offHint: 'เซ็นบนกระดาษแทน',
+                      }}
+                    />
+                  </div>
+                </li>
+              )}
+              {others.map((b, i) => {
+                const sig = sigFor(b.id)
+                const picked = assign[b.id] ?? ''
+                const signed = sig?.status === 'signed'
+                return (
+                  <li key={b.id} className="flex gap-3">
+                    <Rail n={(ownBlock ? 2 : 1) + i} signed={signed} last={i === others.length - 1} />
+                    <div className={`min-w-0 flex-1 ${i < others.length - 1 ? 'pb-5' : ''}`}>
+                      <div className="mb-1.5 flex min-h-6 items-center justify-between gap-3">
+                        <span className="text-sm font-semibold text-stone-900">{b.label}</span>
+                        {!signed && (
+                          sig?.status === 'pending' && sig.assignedUid === picked ? (
+                            <span className={`${CHIP} bg-ochre-50 text-ochre-700`}><Clock3 size={13} /> รอเซ็น</span>
+                          ) : picked ? (
+                            <span className={`${CHIP} bg-clay-50 text-clay-700`}><Send size={13} /> จะส่งให้เซ็น</span>
+                          ) : (
+                            <span className={`${CHIP} bg-stone-100 text-stone-600`}><PenLine size={13} /> เซ็นบนกระดาษ</span>
+                          )
                         )}
                       </div>
-                    )
-                  })}
-                </div>
-              </section>
-            )}
+                      {signed ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`${CHIP} bg-olive-50 text-olive-700`}>
+                            <CheckCircle2 size={14} /> เซ็นแล้วโดย {sig.assignedName} · {formatDateTime(sig.signedAt)}
+                          </span>
+                          {canRemoveSignature(sig, currentUid) && (
+                            <button type="button" disabled={!!rowBusy} onClick={() => unsignNow(b.id, b.label, sig.assignedName)}
+                              className={`${ROW_BTN} border-rose-200 bg-white text-brick-600 hover:bg-rose-50`}>
+                              {rowBusy === b.id ? <Spinner size={14} /> : <Eraser size={14} />} ลบลายเซ็น
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <SignerSelect
+                              className={`${ui.inputSm} w-full`}
+                              ariaLabel={`ผู้เซ็นช่อง ${b.label}`}
+                              value={picked}
+                              onChange={uid => setAssign({ ...assign, [b.id]: uid })}
+                              // The requester never signs another line of their own document.
+                              signers={signers.filter(s => s.uid !== submission.createdBy)}
+                              emptyLabel="— ไม่ส่งใคร (เซ็นบนกระดาษ) —"
+                            />
+                          </div>
+                          {/* An admin can sign any line on the spot, without sending it anywhere. */}
+                          {/* Never on one's own document: the requester signs only their own line. */}
+                          {canSignAny && currentSignature && submission.createdBy !== currentUid && (
+                            <button type="button" disabled={!!rowBusy} onClick={() => signNow(b.id, b.label)}
+                              className={`${ROW_BTN} border-clay-200 bg-white text-clay-700 hover:bg-clay-50`}>
+                              {rowBusy === b.id ? <Spinner size={14} /> : <Signature size={14} />} เซ็นตรงนี้
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
           </div>
-  
-          <div className="flex items-center justify-end gap-2 rounded-b-lg border-t border-stone-100 bg-stone-50/60 px-6 py-4">
+
+          <div className="flex items-center gap-3 rounded-b-lg border-t border-stone-100 bg-stone-50/60 px-6 py-4">
+            <div className="min-w-0 flex-1 truncate text-xs text-stone-500">{summary}</div>
             <button onClick={onClose} className={ui.btnSecondary}>ยกเลิก</button>
             <button onClick={confirm} disabled={!changed || busy} className={`${ui.btnPrimary} disabled:opacity-50`}>
               {busy ? <><Spinner size={16} /> กำลังทำรายการ...</> : <>{willSign ? <Signature size={16} /> : <Send size={16} />} {action}</>}
