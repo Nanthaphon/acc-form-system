@@ -5,7 +5,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useGoBack } from '../../shared/useGoBack'
 import SelectMenu from '../../components/SelectMenu'
 import { addNewDoc } from '../../shared/newDocs'
-import { Ban, Check, Eye, FilePen, History, Lock, Pencil, Printer, Save } from 'lucide-react'
+import { Ban, Eye, FilePen, History, Lock, Pencil, Printer, Save } from 'lucide-react'
 import { PageHeader, ui } from '../../components/ui'
 import { useAuth } from '../../auth/AuthProvider'
 import type { ExpenseHeader, ExpenseRow, ExpenseTotals, Company, FormSettings, SubmissionVersion, DocSignature, Attachment, SubmissionSummary, VoidInfo } from '../../types/schema'
@@ -153,7 +153,6 @@ export default function FormPage() {
   const baseline = useRef<string | null>(null)       // the content nothing needs keeping beyond
   const restoreTried = useRef(false)
   const [restoredAt, setRestoredAt] = useState<number | null>(null)
-  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null)
   useEffect(() => {
     if (!loaded || !draftKey || restoreTried.current) return
     restoreTried.current = true
@@ -285,7 +284,7 @@ export default function FormPage() {
       const settleDraft = (savedHeader = header) => {
         clearFormDraft(draftKey)
         baseline.current = snapshot(savedHeader, items)
-        setRestoredAt(null); setDraftSavedAt(null)
+        setRestoredAt(null)
       }
       // Stored without the blank space pasted values carry at their ends.
       const stored = { header: cleanHeader(header), items: items.map(cleanRow) }
@@ -381,10 +380,8 @@ export default function FormPage() {
   // A frozen document cannot be changed, so it has nothing to keep.
   useEffect(() => {
     if (!restoreTried.current || baseline.current === null || frozen) return
-    if (snapshot(header, items) === baseline.current) { clearFormDraft(draftKey); setDraftSavedAt(null); return }
-    const now = Date.now()
-    writeFormDraft(draftKey, header, items, now)
-    setDraftSavedAt(now)
+    if (snapshot(header, items) === baseline.current) { clearFormDraft(draftKey); return }
+    writeFormDraft(draftKey, header, items, Date.now())
   }, [header, items, draftKey, frozen])
 
   // Back to what the form held when it opened, and the draft thrown away.
@@ -528,16 +525,6 @@ export default function FormPage() {
             : frozen ? <><Printer size={16} /> พิมพ์ / บันทึก PDF</>
             : <><Save size={16} /> บันทึกและพิมพ์</>}
         </button>
-        <button
-          className={ui.btnGhost}
-          onClick={() => nav('/history')}
-        >
-          ไปหน้าประวัติ
-        </button>
-        <span className="w-full text-xs text-stone-400 sm:w-auto">
-          {draftSavedAt && <span className="mr-2 inline-flex items-center gap-1 text-olive-700"><Check size={13} /> เก็บดราฟแล้ว {formatDateTime(draftSavedAt).slice(-5)}</span>}
-          {frozen ? '' : 'บันทึกเข้าระบบก่อน แล้วเปิดหน้าพิมพ์ · '}ต้องการไฟล์ PDF: เลือกปลายทางเป็น “Save as PDF”
-        </span>
       </div>
       {savedId && (
         <div className="no-print mt-4">

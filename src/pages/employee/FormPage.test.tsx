@@ -305,7 +305,10 @@ describe('a draft of what was typed', () => {
     const first = openNew()
     await fillAmount()
     await waitFor(() => expect(localStorage.getItem(draftKey)).toContain('500'))
-    expect(screen.getByText(/เก็บดราฟแล้ว/)).toBeInTheDocument()
+    // Kept quietly: no "saved" notice, and no bar of hints under the save button.
+    expect(screen.queryByText(/เก็บดราฟแล้ว/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ไปหน้าประวัติ' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Save as PDF/)).not.toBeInTheDocument()
     first.unmount()                                // off to another menu
     openNew()
     expect(await screen.findByText(/กู้คืนข้อมูลที่กรอกค้างไว้/)).toBeInTheDocument()
