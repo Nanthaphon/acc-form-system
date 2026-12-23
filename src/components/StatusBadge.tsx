@@ -4,13 +4,24 @@ import { Ban, Check, Undo2 } from 'lucide-react'
 import { signQueue } from '../data/signOrder'
 import type { LineState } from '../data/signOrder'
 import type { SubmissionSummary } from '../types/schema'
-import { subStatus, statusLabel } from '../data/submissions'
+import { subStatus, statusLabel, listSigners } from '../data/submissions'
 import { formatDateTime } from '../shared/date'
 
 interface TooltipPos {
   x: number
   y: number
   placement: 'top' | 'bottom'
+}
+
+// Nicknames by uid, from the signer list (cached) — people often know each other
+// only by nickname. Loaded on the first hover and kept for the rest of the page.
+let nicknames: Map<string, string> | null = null
+function loadNicknames(): Promise<Map<string, string>> {
+  if (nicknames) return Promise.resolve(nicknames)
+  return listSigners().then(list => {
+    nicknames = new Map(list.filter(s => s.nickname).map(s => [s.uid, s.nickname!]))
+    return nicknames
+  })
 }
 
 function pendingCountText(count: number): string {
@@ -54,6 +65,7 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
   const tone = st === 'returned' ? 'text-brick-700' : st === 'void' ? 'text-stone-500' : 'text-stone-600'
   const ref = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<TooltipPos | null>(null)
+  const [nicks, setNicks] = useState(nicknames)
 
   const pending = (sub.signatures ?? []).filter(x => x.status !== 'signed')
   const voided = st === 'void' ? sub.voided : null
@@ -64,6 +76,7 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
   const hasTip = (st === 'pending' && pending.length > 0) || (st === 'signed' && queue.length > 0) || !!voided || !!returned
 
   function show() {
+    if (!nicks) loadNicknames().then(setNicks, () => {})
     const r = ref.current?.getBoundingClientRect()
     if (r) {
       const placement = r.top < 140 ? 'bottom' : 'top'
@@ -143,7 +156,9 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
                 <div className={`flex min-w-0 flex-1 items-start justify-between gap-3 ${i < queue.length - 1 ? 'pb-3' : ''}`}>
                   <div className="min-w-0">
                     <div className="truncate text-[11px] leading-4 text-stone-500">{x.blockLabel}</div>
-                    <div className={`truncate leading-5 ${state === 'queued' ? 'text-stone-500' : 'font-medium text-stone-900'}`}>{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}</div>
+                    <div className={`truncate leading-5 ${state === 'queued' ? 'text-stone-500' : 'font-medium text-stone-900'}`}>{x.assignedName || 'ยังไม่ได้เลือกชื่อ'}
+                      {x.assignedName && nicks?.get(x.assignedUid) && <span className="ml-1 font-normal text-stone-500">({nicks.get(x.assignedUid)})</span>}
+                    </div>
                   </div>
                   <span className={`shrink-0 pt-0.5 text-[11px] leading-4 ${state === 'now' ? 'font-semibold text-ochre-700' : 'text-stone-500'}`}>
                     {state === 'signed' ? (x.signedAt ? formatDateTime(x.signedAt) : 'เซ็นแล้ว') : state === 'now' ? 'กำลังรอ' : 'รอคิว'}

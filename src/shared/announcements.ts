@@ -37,6 +37,14 @@ export interface Announcement {
 // every change in it, one line each. `admin` marks what only admins see.
 export const ANNOUNCEMENTS: Announcement[] = [
   {
+    version: '2.10',
+    date: '2026-12-23',
+    title: 'ลำดับการเซ็นมีชื่อเล่น',
+    items: [
+      { kind: 'better', text: 'ลำดับการเซ็น: ชี้ที่สถานะแล้วเห็นชื่อเล่นในวงเล็บต่อท้ายชื่อจริงของผู้เซ็นแต่ละคน รู้ได้ทันทีว่าใคร' },
+    ],
+  },
+  {
     version: '2.9',
     date: '2026-12-22',
     title: 'หน้าตาใหม่ ตารางประวัติเรียบและอ่านง่ายขึ้น',

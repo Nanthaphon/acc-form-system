@@ -1,7 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import StatusBadge from './StatusBadge'
 import type { Submission } from '../types/schema'
+
+vi.mock('../data/submissions', async importOriginal => ({
+  ...(await importOriginal<typeof import('../data/submissions')>()),
+  listSigners: vi.fn(() => Promise.resolve([{ uid: 'uid-nick', name: 'ธาริตา ทดสอบ', nickname: 'ต่าย' }])),
+}))
 
 function pendingSubmission(): Submission {
   return {
@@ -79,6 +84,13 @@ describe('StatusBadge — steps', () => {
     render(<StatusBadge sub={sub} />)
     fireEvent.mouseEnter(screen.getByText('ผู้เบิกเซ็นแล้ว'))
     expect(screen.getByText('ผู้เบิก ทดสอบ')).toBeInTheDocument()
+  })
+
+  it('shows the signer’s nickname after the name, since people know each other by it', async () => {
+    const sub = { ...pendingSubmission(), createdBy: 'uid-nick', signatures: [{ ...line('requester', 'signed', 'uid-nick'), assignedName: 'ธาริตา ทดสอบ', signedAt: 1 }] }
+    render(<StatusBadge sub={sub} />)
+    fireEvent.mouseEnter(screen.getByText('ผู้เบิกเซ็นแล้ว'))
+    expect(await screen.findByText('(ต่าย)')).toBeInTheDocument()
   })
 
   it('is one empty step while nobody has signed', () => {
