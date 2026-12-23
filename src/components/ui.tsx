@@ -19,7 +19,7 @@ export const ui = {
   input: 'w-full rounded-xl border border-stone-200/60 bg-white px-3.5 py-2.5 text-sm text-stone-800 transition-all placeholder:text-stone-400 hover:border-stone-300 focus:border-clay-600 focus:outline-none focus:ring-2 focus:ring-clay-600/15 disabled:bg-stone-50 disabled:text-stone-400',
   inputSm: 'rounded-xl border border-stone-200/60 bg-white px-3 py-1.5 text-sm text-stone-800 transition-all placeholder:text-stone-400 hover:border-stone-300 focus:border-clay-600 focus:outline-none focus:ring-2 focus:ring-clay-600/15',
   // buttons
-  btnPrimary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-clay-600 px-4 py-2.5 text-sm font-medium text-white shadow-[0_4px_12px_-4px_rgba(27,122,75,0.55)] transition-colors hover:bg-clay-700 focus:outline-none focus:ring-2 focus:ring-clay-600/30 disabled:bg-stone-300',
+  btnPrimary: 'inline-flex items-center justify-center gap-2 rounded-xl bg-clay-600 px-4 py-2.5 text-sm font-medium text-white shadow-[0_4px_12px_-4px_rgba(22,78,123,0.55)] transition-colors hover:bg-clay-700 focus:outline-none focus:ring-2 focus:ring-clay-600/30 disabled:bg-stone-300',
   btnSecondary: 'inline-flex items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50 disabled:opacity-60',
   btnDashed: 'inline-flex items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-600 transition-colors hover:border-clay-600 hover:text-clay-700 disabled:opacity-40',
   btnGhost: 'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900',
@@ -65,7 +65,7 @@ export function PageHeader({ icon, title, subtitle, onBack, actions }: {
           <ArrowLeft size={16} /> กลับ
         </button>
       )}
-      {icon && <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-clay-500 to-clay-700 text-white shadow-[0_6px_16px_-6px_rgba(27,122,75,0.6)]">{icon}</div>}
+      {icon && <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-clay-500 to-clay-700 text-white shadow-[0_6px_16px_-6px_rgba(22,78,123,0.6)]">{icon}</div>}
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-lg font-semibold text-stone-900 sm:text-xl">{title}</h1>
         {subtitle && <p className="truncate text-sm text-stone-500">{subtitle}</p>}

@@ -11,19 +11,19 @@ export default {
       // sea green. That is deliberate — the theme can be re-toned without
       // touching class names in a thousand places.
       colors: {
-        // Slightly deep green — the brand colour (buttons / highlights / sidebar), base #1B7A4B.
-        // White text on 600 is about 5.3:1, above WCAG AA (4.5:1).
+        // Deep blue — the brand colour (buttons / highlights / sidebar), base #164E7B.
+        // White text on 600 is about 8.7:1, far above WCAG AA (4.5:1).
         clay: {
-          50: '#EEF8F2',
-          100: '#D6EEE0',
-          200: '#AEDDC1',
-          300: '#7FC79E',
-          400: '#4DAA78',
-          500: '#2F9462',
-          600: '#1B7A4B',
-          700: '#146140',
-          800: '#0F4A32',
-          900: '#0A3524',  // darkest
+          50: '#EEF4FA',
+          100: '#D9E7F4',
+          200: '#B3CEE6',
+          300: '#82ADD1',
+          400: '#4F88B8',
+          500: '#2F6C9E',
+          600: '#164E7B',
+          700: '#113E62',
+          800: '#0D2F4B',
+          900: '#092035',  // darkest
         },
         // surfaces — cool light greys
         sand: {
