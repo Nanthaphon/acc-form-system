@@ -47,3 +47,20 @@ describe('SignerSelect — nickname', () => {
     expect(screen.getByRole('button', { name: /กชกร เรืองนุ้ย/ })).toBeInTheDocument()
   })
 })
+
+describe('SignerSelect — taking the name off', () => {
+  it('shows a ✕ after the chosen name, and it clears the pick', () => {
+    const picked: string[] = []
+    render(<SignerSelect value="u1" onChange={uid => picked.push(uid)} signers={signers} />)
+    fireEvent.click(screen.getByRole('button', { name: /ล้างชื่อผู้เซ็น กชกร เรืองนุ้ย/ }))
+    expect(picked).toEqual([''])
+  })
+
+  it('has no ✕ while nobody is chosen, nor while the list is open for searching', () => {
+    const { rerender } = render(<SignerSelect value="" onChange={() => {}} signers={signers} />)
+    expect(screen.queryByRole('button', { name: /ล้างชื่อ/ })).toBeNull()
+    rerender(<SignerSelect value="u1" onChange={() => {}} signers={signers} />)
+    fireEvent.focus(screen.getByRole('textbox'))
+    expect(screen.queryByRole('button', { name: /ล้างชื่อ/ })).toBeNull()
+  })
+})
