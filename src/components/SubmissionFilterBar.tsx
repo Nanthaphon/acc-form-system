@@ -30,18 +30,38 @@ interface Props {
 export default function SubmissionFilterBar({ value, onChange, forms, groups, formGroup, employees, resultCount, total, amount, extra, stacked }: Props) {
   const cls = ui.inputSm
   const set = (patch: Partial<Filters>) => onChange({ ...value, ...patch })
-  // A folder picked narrows the forms to its own. The forms are listed under
-  // their folder's name, so two of the same name in different folders are told
-  // apart by where they sit.
+  // Folder first, then the form. One list of every form with the folders as
+  // small headings between them read as a tangle; now the folder is picked, and
+  // the forms offered are the ones in it. Until then the form box is shut and
+  // says why. (A bar with no folders to pick from keeps the single list.)
   const folderOf = (f: FormSettings) => formGroup?.(f.formType) ?? f.groupId
   const within = (f: FormSettings, folder: string) => (groups ? folderIn(groups, folderOf(f), folder) : folderOf(f) === folder)
+  const folderFirst = !!groups && groups.length > 0
+  // A form already picked keeps its box open (it was picked somewhere, and can be changed or cleared).
+  const formsLocked = folderFirst && !value.groupId && !value.formType
   const formChoices = value.groupId ? forms.filter(f => within(f, value.groupId)) : forms
   const nameOf = (f: FormSettings) => f.name || f.title
   const folderName = (id?: string) => (groups ? folderPath(groups, id) : '') || undefined
   const folderRank = (f: FormSettings) => groups?.findIndex(g => g.id === folderOf(f)) ?? -1
+  // A folder's forms are listed plainly. Only when they sit in more than one
+  // folder — the folder picked has sub-folders — are they set under their own
+  // folder's name, so two of the same name are still told apart by where they sit.
+  const headed = new Set(formChoices.map(folderOf)).size > 1
   const formOptions: FilterOption[] = [...formChoices]
     .sort((a, b) => folderRank(a) - folderRank(b))
-    .map(f => ({ value: f.formType, label: nameOf(f), group: folderName(folderOf(f)) }))
+    .map(f => ({ value: f.formType, label: nameOf(f), group: headed ? folderName(folderOf(f)) : undefined }))
+  const formSelect = (
+    <FilterSelect
+      className="w-[calc(50%-0.25rem)] sm:w-60"
+      ariaLabel="ฟอร์ม"
+      allLabel={folderFirst && value.groupId ? 'ทุกฟอร์มในโฟลเดอร์นี้' : 'ฟอร์มทั้งหมด'}
+      options={formOptions}
+      value={value.formType}
+      onChange={v => set({ formType: v })}
+      disabled={formsLocked}
+      disabledLabel="เลือกโฟลเดอร์ก่อน"
+    />
+  )
   const folderOptions: FilterOption[] = (groups ?? []).map(g => ({
     value: g.id, label: g.name, indent: !!g.parentId && !!groups?.some(p => p.id === g.parentId),
   }))
@@ -56,9 +76,11 @@ export default function SubmissionFilterBar({ value, onChange, forms, groups, fo
   ]
   // Nothing to clear while nothing is picked.
   const filtering = (Object.keys(emptyFilters) as (keyof Filters)[]).some(k => value[k] !== emptyFilters[k])
+  // The form belongs to the folder it was picked in: another folder, or none at
+  // all (ทุกโฟลเดอร์ shuts the form box again), leaves it behind.
   const pickFolder = (groupId: string) => {
-    const keepForm = !value.formType || !groupId || forms.some(f => f.formType === value.formType && within(f, groupId))
-    set({ groupId, ...(keepForm ? {} : { formType: '' }) })
+    const keepForm = !!groupId && (!value.formType || forms.some(f => f.formType === value.formType && within(f, groupId)))
+    set({ groupId, formType: keepForm ? value.formType : '' })
   }
   const search = (
         <div className={`relative w-full ${stacked ? "" : "sm:w-auto"}`}>
@@ -92,7 +114,7 @@ export default function SubmissionFilterBar({ value, onChange, forms, groups, fo
           {groups && groups.length > 0 && (
             <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-44" ariaLabel="โฟลเดอร์" allLabel="ทุกโฟลเดอร์" options={folderOptions} value={value.groupId} onChange={pickFolder} />
           )}
-          <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-60" ariaLabel="ฟอร์ม" allLabel="ฟอร์มทั้งหมด" options={formOptions} value={value.formType} onChange={v => set({ formType: v })} />
+          {formSelect}
           <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-40" ariaLabel="สถานะ" allLabel="สถานะทั้งหมด" options={statusOptions} value={value.status} onChange={v => set({ status: v })} />
           {employees && (
             <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-56" ariaLabel="พนักงาน" allLabel="พนักงานทั้งหมด" options={employeeOptions} searchable value={value.emp} onChange={v => set({ emp: v })} />
@@ -122,7 +144,7 @@ export default function SubmissionFilterBar({ value, onChange, forms, groups, fo
       {groups && groups.length > 0 && (
         <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-44" ariaLabel="โฟลเดอร์" allLabel="ทุกโฟลเดอร์" options={folderOptions} value={value.groupId} onChange={pickFolder} />
       )}
-      <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-60" ariaLabel="ฟอร์ม" allLabel="ฟอร์มทั้งหมด" options={formOptions} value={value.formType} onChange={v => set({ formType: v })} />
+      {formSelect}
       <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-40" ariaLabel="สถานะ" allLabel="สถานะทั้งหมด" options={statusOptions} value={value.status} onChange={v => set({ status: v })} />
       {employees && (
         <FilterSelect className="w-[calc(50%-0.25rem)] sm:w-56" ariaLabel="พนักงาน" allLabel="พนักงานทั้งหมด" options={employeeOptions} searchable value={value.emp} onChange={v => set({ emp: v })} />

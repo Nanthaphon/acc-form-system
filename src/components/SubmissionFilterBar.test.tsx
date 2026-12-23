@@ -25,16 +25,63 @@ const open = (name: string) => { fireEvent.click(screen.getByRole('combobox', { 
 const formOptions = () => within(open('ฟอร์ม')).getAllByRole('option').map(o => o.textContent)
 
 describe('SubmissionFilterBar', () => {
-  it('lists the forms under their folder, so two of the same name are told apart', () => {
-    show()
-    expect(formOptions()).toEqual(['ฟอร์มทั้งหมด', 'ใบอนุมัติค่าใช้จ่าย', 'ใบรับเงินคืนเข้าบริษัท', 'ใบอนุมัติค่าใช้จ่าย'])
-    const list = screen.getByRole('listbox', { name: 'ฟอร์ม' })
-    expect(list.textContent).toMatch(/ทั่วไป.*ใบอนุมัติค่าใช้จ่าย.*ใบรับเงินคืนเข้าบริษัท.*DX.*ใบอนุมัติค่าใช้จ่าย/)
-  })
+  // Folder first, then the form: one list of every form with the folders between
+  // them as small headings read as a tangle.
+  describe('picking a folder, then a form', () => {
+    const formBox = () => screen.getByRole('combobox', { name: 'ฟอร์ม' })
 
-  it('offers only the forms of the folder picked', () => {
-    show({ ...emptyFilters, groupId: 'dx' })
-    expect(formOptions()).toEqual(['ฟอร์มทั้งหมด', 'ใบอนุมัติค่าใช้จ่าย'])
+    it('keeps the form box shut until a folder is picked, and says so', () => {
+      show()
+      expect(formBox()).toBeDisabled()
+      expect(formBox()).toHaveTextContent('เลือกโฟลเดอร์ก่อน')
+    })
+
+    it('opens it once a folder is picked', () => {
+      show({ ...emptyFilters, groupId: 'general' })
+      expect(formBox()).toBeEnabled()
+      expect(formBox()).toHaveTextContent('ทุกฟอร์มในโฟลเดอร์นี้')
+    })
+
+    it('offers the forms of that folder only, as a plain list', () => {
+      show({ ...emptyFilters, groupId: 'dx' })
+      expect(formOptions()).toEqual(['ทุกฟอร์มในโฟลเดอร์นี้', 'ใบอนุมัติค่าใช้จ่าย'])
+      // no folder name repeated above a single folder's forms
+      expect(screen.getByRole('listbox', { name: 'ฟอร์ม' }).textContent).not.toContain('DX')
+    })
+
+    it('a folder with sub-folders sets its forms under their own folder, so two of a name are told apart', () => {
+      const nested = [...groups, { id: 'pc', name: 'PC', parentId: 'general', sortOrder: 2, createdAt: 0 }]
+      const all = [...forms, { formType: 'p1', name: 'ใบอนุมัติค่าใช้จ่าย', groupId: 'pc' }] as FormSettings[]
+      render(<SubmissionFilterBar value={{ ...emptyFilters, groupId: 'general' }} onChange={vi.fn()} forms={all} groups={nested}
+        formGroup={ft => all.find(f => f.formType === ft)?.groupId} resultCount={0} />)
+      const list = open('ฟอร์ม')
+      expect(within(list).getAllByRole('option').map(o => o.textContent)).toEqual(['ทุกฟอร์มในโฟลเดอร์นี้', 'ใบอนุมัติค่าใช้จ่าย', 'ใบรับเงินคืนเข้าบริษัท', 'ใบอนุมัติค่าใช้จ่าย'])
+      expect(list.textContent).toMatch(/ทั่วไป.*ใบอนุมัติค่าใช้จ่าย.*ใบรับเงินคืนเข้าบริษัท.*PC.*ใบอนุมัติค่าใช้จ่าย/)
+    })
+
+    it('picks the folder, and the form after it', () => {
+      const onChange = show({ ...emptyFilters, groupId: 'general' })
+      fireEvent.click(within(open('ฟอร์ม')).getByRole('option', { name: 'ใบรับเงินคืนเข้าบริษัท' }))
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'general', formType: 'r1' }))
+    })
+
+    it('leaves the box open for a form that is already picked, whatever the folder', () => {
+      show({ ...emptyFilters, formType: 'r1' })
+      expect(formBox()).toBeEnabled()
+      expect(formBox()).toHaveTextContent('ใบรับเงินคืนเข้าบริษัท')
+    })
+
+    it('shuts it again, and drops the form, when the folder is cleared', () => {
+      const onChange = show({ ...emptyFilters, groupId: 'general', formType: 'r1' })
+      fireEvent.click(within(open('โฟลเดอร์')).getByRole('option', { name: 'ทุกโฟลเดอร์' }))
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ groupId: '', formType: '' }))
+    })
+
+    it('with no folders to pick from, is the single list it always was', () => {
+      render(<SubmissionFilterBar value={emptyFilters} onChange={vi.fn()} forms={forms} resultCount={0} />)
+      expect(screen.getByRole('combobox', { name: 'ฟอร์ม' })).toBeEnabled()
+      expect(screen.queryByRole('combobox', { name: 'โฟลเดอร์' })).not.toBeInTheDocument()
+    })
   })
 
   it('drops a picked form that is not in the folder picked next', () => {

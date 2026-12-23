@@ -19,12 +19,15 @@ interface Props {
   className?: string
   /** A small chip in a table row rather than a filter box: dashed "+ …" while unset, a coloured tag once set. */
   chip?: { unsetLabel: string; icon?: ReactNode }
+  /** Not yet to be picked from — it waits on another choice. `disabledLabel` says which, in the box itself. */
+  disabled?: boolean
+  disabledLabel?: string
 }
 
 // A filter's drop-down, drawn by the app rather than the browser: grouped
 // under headings, searchable when long, the picked one ticked — and the button
 // itself turns teal while it filters, so what is narrowing the list shows.
-export default function FilterSelect({ value, onChange, options, allLabel, ariaLabel, searchable, className = '', chip }: Props) {
+export default function FilterSelect({ value, onChange, options, allLabel, ariaLabel, searchable, className = '', chip, disabled, disabledLabel }: Props) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
@@ -91,8 +94,12 @@ export default function FilterSelect({ value, onChange, options, allLabel, ariaL
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        disabled={disabled}
+        title={disabled ? disabledLabel : undefined}
         onClick={() => (open ? setOpen(false) : openList())}
-        className={chip
+        className={disabled
+          ? 'flex w-full cursor-not-allowed items-center gap-2 rounded-xl border border-dashed border-stone-200 bg-stone-50 px-3 py-1.5 text-left text-sm text-stone-500'
+          : chip
           ? `inline-flex max-w-[11rem] items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-medium leading-5 transition-colors focus:outline-none focus:ring-2 focus:ring-clay-600/20 ${
               filtering
                 ? 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
@@ -110,8 +117,8 @@ export default function FilterSelect({ value, onChange, options, allLabel, ariaL
             : <><Plus size={13} className="shrink-0" /><span className="truncate">{chip.unsetLabel}</span></>
         ) : (
           <>
-            <span className="min-w-0 flex-1 truncate">{picked?.label ?? allLabel}</span>
-            <ChevronDown size={15} className={`shrink-0 transition-transform ${filtering ? 'text-stone-600' : 'text-stone-400'} ${open ? 'rotate-180' : ''}`} />
+            <span className="min-w-0 flex-1 truncate">{disabled ? (disabledLabel ?? allLabel) : (picked?.label ?? allLabel)}</span>
+            <ChevronDown size={15} className={`shrink-0 transition-transform ${disabled ? 'text-stone-300' : filtering ? 'text-stone-600' : 'text-stone-400'} ${open ? 'rotate-180' : ''}`} />
           </>
         )}
       </button>
