@@ -60,7 +60,8 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
   const returned = st === 'returned' ? sub.returned : null
   // Signing goes in order: the whole line-up, signed, now and still to come.
   const queue = signQueue(sub.signatures)
-  const hasTip = (st === 'pending' && pending.length > 0) || !!voided || !!returned
+  // Signed ones too: hovering shows who signed, and when.
+  const hasTip = (st === 'pending' && pending.length > 0) || (st === 'signed' && queue.length > 0) || !!voided || !!returned
 
   function show() {
     const r = ref.current?.getBoundingClientRect()
@@ -130,7 +131,7 @@ export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; not
           {/* The same steps as in the table, as a timeline: who, and when or where it stands. */}
           <div className="mb-2.5 flex items-baseline justify-between gap-2 px-1">
             <span className="text-sm font-semibold text-stone-900">ลำดับการเซ็น</span>
-            <span className="text-[11px] text-stone-500">{pendingCountText(pending.length)}</span>
+            <span className="text-[11px] text-stone-500">{pending.length > 0 ? pendingCountText(pending.length) : `เซ็นแล้ว ${queue.length} คน`}</span>
           </div>
           <ol className="px-1">
             {queue.map(({ line: x, state }, i) => (

@@ -62,6 +62,25 @@ describe('StatusBadge — steps', () => {
     expect(screen.getByText('ผู้เบิกเซ็นแล้ว')).toBeInTheDocument()
   })
 
+  it('lists who signed, and when, on hover — also once everyone has', () => {
+    const at = new Date(2026, 11, 18, 20, 2).getTime()
+    const signed = (blockId: string, uid: string) => ({ ...line(blockId, 'signed', uid), assignedName: 'ชื่อ-' + uid, signedAt: at })
+    const sub = { ...pendingSubmission(), signatures: [signed('requester', 'uid-1'), signed('head', 'uid-2')] }
+    render(<StatusBadge sub={sub} />)
+    fireEvent.mouseEnter(screen.getByText('เซ็นครบ'))
+    expect(screen.getByText('ลำดับการเซ็น')).toBeInTheDocument()
+    expect(screen.getByText('ชื่อ-uid-1')).toBeInTheDocument()
+    expect(screen.getByText('ชื่อ-uid-2')).toBeInTheDocument()
+    expect(screen.getByText('เซ็นแล้ว 2 คน')).toBeInTheDocument()
+  })
+
+  it('does so for a document only the requester signed, too', () => {
+    const sub = { ...pendingSubmission(), signatures: [{ ...line('requester', 'signed', 'uid-1'), assignedName: 'ผู้เบิก ทดสอบ', signedAt: 1 }] }
+    render(<StatusBadge sub={sub} />)
+    fireEvent.mouseEnter(screen.getByText('ผู้เบิกเซ็นแล้ว'))
+    expect(screen.getByText('ผู้เบิก ทดสอบ')).toBeInTheDocument()
+  })
+
   it('is one empty step while nobody has signed', () => {
     const sub = { ...pendingSubmission(), signatures: [] }
     const { container } = render(<StatusBadge sub={sub} />)
