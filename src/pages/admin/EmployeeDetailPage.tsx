@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useGoBack } from '../../shared/useGoBack'
-import { AtSign, FileText, KeyRound, Pencil, Printer, Trash2, UserRound } from 'lucide-react'
+import { FileText, LockKeyhole, Pencil, Printer, Trash2, UserPen, UserRound } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 import { getProfileByUid } from '../../data/users'
 import { listMySubmissions, submissionAmount, deleteSubmission, isSigned } from '../../data/submissions'
@@ -43,25 +43,31 @@ const HEADERS = [
   { label: '', cls: '' },
 ]
 
-// A row of the page: its subject on the left, label-over-value items two by two
-// on the right (as on แก้ไขข้อมูลพนักงาน), any buttons under them.
-function DetailRow({ title, children, actions, single }: { title: string; children: ReactNode; actions?: ReactNode; single?: boolean }) {
+// One block of the page, drawn as a table: a header bar with what it is, then
+// label | value cells ruled off from one another. Every block uses the same
+// column widths, so the labels and the values line up from one block to the
+// next. The rules are the gaps between cells over a grey ground, which keeps
+// them one line thick without any per-cell border bookkeeping.
+function DetailTable({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid gap-4 px-6 py-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
-      <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
-      <div className="min-w-0">
-        <dl className={single ? '' : 'grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3'}>{children}</dl>
-        {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
+    <section className="flex flex-col gap-px overflow-hidden rounded-lg border border-stone-200 bg-stone-200">
+      <div className="flex min-h-[2.75rem] items-center bg-stone-100 px-4 py-1.5">
+        <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
       </div>
-    </div>
+      {/* Label and value side by side; two pairs to a row once there is room. */}
+      <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-px lg:grid-cols-[9.5rem_minmax(0,1fr)_9.5rem_minmax(0,1fr)]">{children}</dl>
+    </section>
   )
 }
-function Item({ label, children }: { label: string; children: ReactNode }) {
+// A label cell and its value cell. `wide` lets the value take the rest of the
+// row, for something too big to sit beside a label on a phone (the signature
+// box): there the label becomes a row of its own above the value.
+function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-w-0 text-sm">
-      <dt className="mb-1 text-xs text-stone-500">{label}</dt>
-      <dd className="break-words">{children}</dd>
-    </div>
+    <>
+      <dt className={`flex items-center bg-stone-50 px-4 py-3 text-sm font-medium text-stone-600 ${wide ? 'col-span-2 lg:col-span-1' : ''}`}>{label}</dt>
+      <dd className={`min-w-0 break-words bg-white px-4 py-3 text-sm ${wide ? 'col-span-2 lg:col-span-3' : ''}`}>{children}</dd>
+    </>
   )
 }
 
@@ -153,47 +159,51 @@ export default function EmployeeDetailPage() {
         )}
       />
 
-      {/* The same rows as แก้ไขข้อมูลพนักงาน — what it is on the left, the
-          values on the right — so the two pages read alike. */}
-      <section className={`${ui.card} mb-8 divide-y divide-stone-100 !p-0`}>
-        <DetailRow title="ข้อมูลพนักงาน">
+      {/* Three tables on one card, their columns lined up. The details are an
+          even number of cells (five and the role) so the last row is full. */}
+      <div className={`${ui.card} mb-8 space-y-5`}>
+        <DetailTable title="ข้อมูลพนักงาน">
           {details.map(d => (
-            <Item key={d.label} label={d.label}>
+            <Field key={d.label} label={d.label}>
               <span className={d.value ? 'text-stone-900' : 'text-stone-400'}>{d.value || '—'}</span>
-            </Item>
+            </Field>
           ))}
-          <Item label="สิทธิ์การใช้งาน">
+          <Field label="สิทธิ์การใช้งาน">
             <span className="flex flex-wrap gap-1.5">
               <Badge tone={roleTone(profile)}>{roleLabel(profile)}</Badge>
               {profile.centralStatus === 'resigned' && <Badge tone="amber">ลาออกแล้ว</Badge>}
             </span>
-          </Item>
-        </DetailRow>
+          </Field>
+        </DetailTable>
 
-        <DetailRow title="เข้าสู่ระบบ" actions={(viewerIsSuper || canSetPassword) && (
-          <>
-            {canSetPassword && <button type="button" onClick={() => setSettingPassword(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><KeyRound size={15} /> ตั้งรหัสผ่านใหม่</button>}
-            {viewerIsSuper && <button type="button" onClick={() => setChangingUsername(true)} className={`${ui.btnSecondary} !px-3 !py-1.5`}><AtSign size={15} /> แก้ชื่อผู้ใช้</button>}
-          </>
-        )}>
-          <Item label="ชื่อผู้ใช้">
-            <span className="flex items-center gap-1 font-mono text-stone-900">{profile.employeeId}<CopyButton value={profile.employeeId} label="คัดลอกชื่อผู้ใช้" /></span>
-          </Item>
-          <Item label="รหัสผ่าน">
+        {/* Each action sits in the cell of what it changes, as an icon alone:
+            its wording is the tooltip and the label a screen reader reads. */}
+        <DetailTable title="เข้าสู่ระบบ">
+          <Field label="ชื่อผู้ใช้">
+            <span className="flex items-center gap-1 font-mono text-stone-900">
+              {profile.employeeId}
+              <CopyButton value={profile.employeeId} label="คัดลอกชื่อผู้ใช้" />
+              {viewerIsSuper && <ActionIconButton label="แก้ชื่อผู้ใช้" icon={<UserPen size={16} />} onClick={() => setChangingUsername(true)} />}
+            </span>
+          </Field>
+          <Field label="รหัสผ่าน">
             <span className="flex flex-wrap items-center gap-1.5">
               {pw === 'default'
                 ? <><span className="font-mono text-stone-900">{profile.employeeId}</span><CopyButton value={profile.employeeId} label="คัดลอกรหัสผ่าน" /></>
                 : <span className="font-mono text-stone-400">••••••</span>}
               <Badge tone={PASSWORD_STATE[pw].tone}>{PASSWORD_STATE[pw].label}</Badge>
+              {canSetPassword && <ActionIconButton label="ตั้งรหัสผ่านใหม่" icon={<LockKeyhole size={16} />} onClick={() => setSettingPassword(true)} />}
             </span>
-          </Item>
-        </DetailRow>
+          </Field>
+        </DetailTable>
 
         {/* An admin can put a signature on the account so the person can sign online. */}
-        <DetailRow title="ลายเซ็น" single>
-          <SignatureField uid={profile.uid} signature={profile.signatureImage} canEdit={canManage} onChanged={loadProfile} />
-        </DetailRow>
-      </section>
+        <DetailTable title="ลายเซ็น">
+          <Field label="รูปลายเซ็น" wide>
+            <SignatureField uid={profile.uid} signature={profile.signatureImage} canEdit={canManage} onChanged={loadProfile} />
+          </Field>
+        </DetailTable>
+      </div>
 
       {/* Their documents — the filter bar sits on the table it filters */}
       <section>
