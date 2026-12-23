@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { buildDocumentXlsx, documentSheet, excelFileName } from './excelExport'
 import type { ExcelDocument } from './excelExport'
 import { readPart, readSheet } from '../../shared/xlsx'
+import { fitLogo, imageSize, logoForExcel, parseDataUrl } from './excelLogo'
 import { excelDate } from '../../shared/xlsxWrite'
 import type { Cell } from '../../shared/xlsxWrite'
 import type { ExpenseHeader, FormColumn, FormSettings } from '../../types/schema'
@@ -61,7 +62,10 @@ describe('a document as an Excel sheet', () => {
 
   it('exports the issued code even if the form settings contain another code', () => {
     const issued = documentSheet({ ...doc, header: { ...header, issuedFormCode: 'BAC69-005' } })
-    expect(issued.rows).toContainEqual(['รหัสฟอร์ม', 'BAC69-005'])
+    const values = issued.rows.flat().map(c => asCell(c)?.v)
+    expect(values).toContain('รหัสฟอร์ม')
+    expect(values).toContain('BAC69-005')
+    expect(values).not.toContain('GAC69-005')
   })
 
   it('has the form\'s own visible columns, in its order, after ลำดับ', () => {
@@ -85,8 +89,8 @@ describe('a document as an Excel sheet', () => {
     expect(excelDate('2026-11-18')).toBe(46344)
     expect(excelDate('2026-02-31')).toBeNull()
     // the day the document was made, beside its label
-    const made = sheet.rows.find(r => r[0] === 'วันที่')!
-    expect(asCell(made[1])).toEqual({ v: excelDate('2026-11-16'), s: 'date' })
+    const made = sheet.rows.flat().map(asCell).find(c => c?.s === 'date')
+    expect(made).toEqual({ v: excelDate('2026-11-16'), s: 'date' })
   })
 
   it('writes amounts as numbers, and leaves an empty row empty', () => {
@@ -120,8 +124,8 @@ describe('a document as an Excel sheet', () => {
     const taxed = documentSheet({ ...doc, header: { ...header, vat: true, whtRate: 3 } })
     const figures = taxed.rows
       .map(r => r.map(asCell))
-      .filter(r => r.some(c => c?.s === 'money' || c?.s === 'moneyBold'))
-      .map(r => [r[r.length - 2]?.v, r[r.length - 1]?.v])
+      .filter(r => r.some(c => typeof c?.s === 'string' && /^money/.test(c.s)))
+      .map(r => [r.find(c => typeof c?.v === 'string' && c.v !== '')?.v, r.find(c => typeof c?.v === 'number')?.v])
     expect(figures).toEqual([
       ['ยอดรวม (ก่อนภาษี)', 2679],
       ['ภาษีมูลค่าเพิ่ม 7%', 187.53],
@@ -199,5 +203,84 @@ describe('blank space picked up on the way in', () => {
     expect(xml).toContain('<t xml:space="preserve">5832234798</t>')
     expect(xml).not.toMatch(/<t xml:space="preserve">[^<]*[\s\u00A0\u200B]<\/t>/)
     expect(xml).not.toMatch(/<t xml:space="preserve">[\s\u00A0\u200B]/)
+  })
+})
+
+describe('the page, laid out like the printed form', () => {
+  const MIN = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+  const withLogo: ExcelDocument = { ...doc, company: { id: 'globe', name: 'Globe', address: 'ที่อยู่ทดสอบ', logo: 'data:image/png;base64,' + MIN } }
+  const open = async (d: ExcelDocument) => {
+    const b = await buildDocumentXlsx(d)
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+  }
+
+  it('has no gridlines, merged blocks and a width to fit on the page', () => {
+    expect(sheet.hideGridlines).toBe(true)
+    expect(sheet.merges!.length).toBeGreaterThan(0)
+    expect(sheet.fitToWidth).toBeTruthy()
+  })
+
+  it('puts the company name, address and the title in the heading', () => {
+    const values = sheet.rows.flat().map(c => asCell(c)?.v)
+    expect(values).toContain('ใบขออนุมัติเบิกค่าใช้จ่าย')
+    expect(values.some(v => typeof v === 'string' && v.includes('GLOBE SYNDICATE'))).toBe(true)
+  })
+
+  it('writes one block per signing slot, with its date line', () => {
+    const values = sheet.rows.flat().map(c => asCell(c)?.v)
+    expect(values).toContain('ผู้เบิก')
+    expect(values.filter(v => typeof v === 'string' && v.startsWith('วันที่ ')).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('embeds the company logo as a picture when it has one', async () => {
+    const buf = await open(withLogo)
+    expect(await readPart(buf, 'xl/drawings/drawing1.xml')).toContain('<xdr:pic>')
+    expect(await readPart(buf, 'xl/worksheets/_rels/sheet1.xml.rels')).toContain('drawing1.xml')
+    expect(await readPart(buf, '[Content_Types].xml')).toContain('Extension="png"')
+    expect(await readPart(buf, 'xl/worksheets/sheet1.xml')).toContain('<drawing r:id="rId1"/>')
+  })
+
+  it('writes the sheet without a picture when there is no logo, or it cannot be read', async () => {
+    for (const d of [doc, { ...doc, company: { id: 'x', name: 'X', address: '', logo: 'data:image/png;base64,not-an-image' } }]) {
+      const buf = await open(d)
+      expect(await readPart(buf, 'xl/drawings/drawing1.xml')).toBe('')
+      expect(await readPart(buf, 'xl/worksheets/sheet1.xml')).not.toContain('<drawing')
+    }
+  })
+
+  it('keeps merged ranges inside the sheet and in the file', async () => {
+    const xml = await readPart(await open(doc), 'xl/worksheets/sheet1.xml')
+    expect(xml).toContain('<mergeCells count="')
+    expect(xml).toContain('showGridLines="0"')
+  })
+})
+
+describe('the logo for Excel', () => {
+  const MIN = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+  it('reads a data URL', () => {
+    const d = parseDataUrl('data:image/png;base64,' + MIN)!
+    expect(d.mime).toBe('image/png')
+    expect(d.bytes[0]).toBe(0x89)
+    expect(parseDataUrl('https://example.com/a.png')).toBeNull()
+  })
+
+  it('takes a PNG\'s size from its header', () => {
+    expect(imageSize(parseDataUrl('data:image/png;base64,' + MIN)!.bytes, 'png')).toEqual({ width: 1, height: 1 })
+    expect(imageSize(new Uint8Array([1, 2, 3]), 'png')).toBeNull()
+    expect(imageSize(new Uint8Array([1, 2, 3]), 'jpeg')).toBeNull()
+  })
+
+  it('gives a PNG back as it is, and nothing for what cannot be read', async () => {
+    const logo = await logoForExcel('data:image/png;base64,' + MIN)
+    expect(logo).toMatchObject({ type: 'png', width: 1, height: 1 })
+    expect(await logoForExcel(null)).toBeNull()
+    expect(await logoForExcel('')).toBeNull()
+  })
+
+  it('fits a logo inside its box without changing its shape', () => {
+    expect(fitLogo({ width: 200, height: 100 }, 44)).toEqual({ width: 44, height: 22 })
+    expect(fitLogo({ width: 100, height: 200 }, 44)).toEqual({ width: 22, height: 44 })
+    expect(fitLogo({ width: 10, height: 10 }, 44)).toEqual({ width: 44, height: 44 })
   })
 })

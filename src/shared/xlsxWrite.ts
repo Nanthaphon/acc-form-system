@@ -11,8 +11,10 @@
 // header row, and data validation (dropdown lists and a minimum length).
 // A document export adds real numbers (money with two decimals), real dates
 // (a date serial shown dd/mm/yyyy, so Excel can never swap day and month),
-// SUM formulas carrying their own result, and ruled table cells.
-// Anything else — comments, images, charts — is out of scope on purpose.
+// SUM formulas carrying their own result, and ruled table cells — and, to lay a
+// sheet out like the printed form, merged cells, a few more borders and fonts,
+// and pictures (the company's logo).
+// Anything else — comments, charts — is out of scope on purpose.
 
 export type Style =
   | 'body' | 'head' | 'headLeft' | 'req' | 'text' | 'reqText'
@@ -20,12 +22,20 @@ export type Style =
   | 'cell' | 'cellHead' | 'cellMoney' | 'cellDate' | 'cellNum' | 'totalLabel' | 'totalMoney'
   // Loose cells of an exported document
   | 'bold' | 'title' | 'date' | 'money' | 'moneyBold' | 'labelRight' | 'labelRightBold'
+  // The printed form's own look: company heading, title box, rule under the heading,
+  // ruled-off values, the table's plain heading, boxes, paragraphs, notes
+  | 'pBrand' | 'pAddress' | 'pTitleBox' | 'pRule' | 'pLabel' | 'pValue' | 'pValueDate' | 'pRight' | 'pCenter'
+  | 'pTh' | 'pBox' | 'pPara' | 'pSigLine' | 'pNote' | 'pNoteBold' | 'pVoid'
+  | 'labelRightRule' | 'labelRightBoldRule' | 'moneyRule' | 'moneyBoldRule'
 
 // Index into <cellXfs> below. The order here and there must match.
 const STYLE_INDEX: Record<Style, number> = {
   body: 0, head: 1, headLeft: 2, req: 3, text: 4, reqText: 5,
   cell: 6, cellHead: 7, cellMoney: 8, cellDate: 9, cellNum: 10, totalLabel: 11, totalMoney: 12,
   bold: 13, title: 14, date: 15, money: 16, moneyBold: 17, labelRight: 18, labelRightBold: 19,
+  pBrand: 20, pAddress: 21, pTitleBox: 22, pRule: 23, pLabel: 24, pValue: 25, pValueDate: 26, pRight: 27, pCenter: 28,
+  pTh: 29, pBox: 30, pPara: 31, pSigLine: 32, pNote: 33, pNoteBold: 34, pVoid: 35,
+  labelRightRule: 36, labelRightBoldRule: 37, moneyRule: 38, moneyBoldRule: 39,
 }
 
 /**
@@ -80,6 +90,32 @@ export interface Sheet {
   validations?: Validation[]
   /** Kept out of the tab bar. Still there for anything that refers to it. */
   hidden?: boolean
+  /** Ranges joined into one cell, e.g. "A1:C2". Borders need a styled cell under every part of the range. */
+  merges?: string[]
+  /** Pictures laid over the sheet. */
+  images?: SheetImage[]
+  /** No grid on screen — a form to read, not a table to work in. */
+  hideGridlines?: boolean
+  /** Page margins in inches; centred across the page. */
+  margins?: { left: number; right: number; top: number; bottom: number }
+}
+
+/**
+ * A picture laid over the sheet from one cell's corner. PNG or JPEG only — the
+ * two Excel reads everywhere; the caller converts anything else. Sizes are in
+ * pixels on screen (96 to the inch).
+ */
+export interface SheetImage {
+  bytes: Uint8Array
+  type: 'png' | 'jpeg'
+  /** The cell it hangs from, counted from 0, and how far in from that corner. */
+  col: number
+  row: number
+  dx?: number
+  dy?: number
+  width: number
+  height: number
+  name?: string
 }
 
 // ---------------------------------------------------------------- XML
@@ -117,11 +153,15 @@ const GREY = 'FFEFEFEF'
 const STYLES = HEAD +
   `<styleSheet xmlns="${MAIN}">` +
   `<numFmts count="1"><numFmt numFmtId="${DATE_FMT}" formatCode="dd/mm/yyyy"/></numFmts>` +
-  '<fonts count="4">' +
+  '<fonts count="8">' +
     '<font><sz val="10"/><name val="Tahoma"/></font>' +
     '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font>' +
     '<font><b/><sz val="10"/><name val="Tahoma"/></font>' +
     '<font><b/><sz val="14"/><name val="Tahoma"/></font>' +
+    /* 4 */ '<font><sz val="9"/><name val="Tahoma"/></font>' +
+    /* 5 */ '<font><b/><sz val="9"/><name val="Tahoma"/></font>' +
+    /* 6 */ '<font><b/><sz val="12"/><name val="Tahoma"/></font>' +
+    /* 7 */ '<font><b/><sz val="11"/><color rgb="FFB0453C"/><name val="Tahoma"/></font>' +
   '</fonts>' +
   // The first two fills are required by the format and never used directly.
   '<fills count="5">' +
@@ -131,13 +171,16 @@ const STYLES = HEAD +
     `<fill><patternFill patternType="solid"><fgColor rgb="${YELLOW}"/><bgColor indexed="64"/></patternFill></fill>` +
     `<fill><patternFill patternType="solid"><fgColor rgb="${GREY}"/><bgColor indexed="64"/></patternFill></fill>` +
   '</fills>' +
-  '<borders count="2">' +
+  '<borders count="5">' +
     '<border><left/><right/><top/><bottom/><diagonal/></border>' +
     '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right>' +
     '<top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>' +
+    /* 2 */ '<border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>' +
+    /* 3 */ '<border><left/><right/><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border>' +
+    /* 4 */ '<border><left/><right/><top style="thin"><color auto="1"/></top><bottom/><diagonal/></border>' +
   '</borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="20">' +
+  '<cellXfs count="40">' +
     /* body     */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     /* head     */ '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     /* headLeft */ '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
@@ -158,15 +201,35 @@ const STYLES = HEAD +
     /* moneyBold  */ '<xf numFmtId="4" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
     /* labelRight */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf>' +
     /* labelRightBold */ '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>' +
+    /* pBrand     */ '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    /* pAddress   */ '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    /* pTitleBox  */ '<xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    /* pRule      */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="3" xfId="0" applyBorder="1"/>' +
+    /* pLabel     */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="bottom"/></xf>' +
+    /* pValue     */ '<xf numFmtId="49" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="bottom" indent="1"/></xf>' +
+    /* pValueDate */ `<xf numFmtId="${DATE_FMT}" fontId="0" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="bottom" indent="1"/></xf>` +
+    /* pRight     */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf>' +
+    /* pCenter    */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>' +
+    /* pTh        */ '<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    /* pBox       */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    /* pPara      */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>' +
+    /* pSigLine   */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1"/>' +
+    /* pNote      */ '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    /* pNoteBold  */ '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    /* pVoid      */ '<xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    /* labelRightRule     */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="4" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf>' +
+    /* labelRightBoldRule */ '<xf numFmtId="0" fontId="2" fillId="0" borderId="4" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf>' +
+    /* moneyRule          */ '<xf numFmtId="4" fontId="0" fillId="0" borderId="4" xfId="0" applyNumberFormat="1" applyBorder="1"/>' +
+    /* moneyBoldRule      */ '<xf numFmtId="4" fontId="2" fillId="0" borderId="4" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' +
   '</cellXfs>' +
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
   '</styleSheet>'
 
-function sheetXml(sheet: Sheet, selected: boolean): string {
+function sheetXml(sheet: Sheet, selected: boolean, hasDrawing: boolean): string {
   const parts: string[] = [HEAD, `<worksheet xmlns="${MAIN}" xmlns:r="${REL}">`]
   if (sheet.fitToWidth) parts.push('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>')
 
-  parts.push(`<sheetViews><sheetView workbookViewId="0"${selected ? ' tabSelected="1"' : ''}>`)
+  parts.push(`<sheetViews><sheetView${sheet.hideGridlines ? ' showGridLines="0"' : ''} workbookViewId="0"${selected ? ' tabSelected="1"' : ''}>`)
   const frozen = sheet.freezeRows ?? (sheet.freezeFirstRow ? 1 : 0)
   if (frozen > 0) {
     const top = `A${frozen + 1}`
@@ -208,6 +271,11 @@ function sheetXml(sheet: Sheet, selected: boolean): string {
   })
   parts.push('</sheetData>')
 
+  // Between the data and the validations, where the format puts it.
+  if (sheet.merges?.length) {
+    parts.push(`<mergeCells count="${sheet.merges.length}">${sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`)
+  }
+
   if (sheet.validations?.length) {
     parts.push(`<dataValidations count="${sheet.validations.length}">`)
     for (const v of sheet.validations) {
@@ -222,28 +290,61 @@ function sheetXml(sheet: Sheet, selected: boolean): string {
     parts.push('</dataValidations>')
   }
 
-  parts.push('<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>')
+  if (sheet.margins) parts.push('<printOptions horizontalCentered="1"/>')
+  const m = sheet.margins ?? { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75 }
+  parts.push(`<pageMargins left="${m.left}" right="${m.right}" top="${m.top}" bottom="${m.bottom}" header="0.3" footer="0.3"/>`)
   if (sheet.fitToWidth) parts.push('<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>')
+  if (hasDrawing) parts.push('<drawing r:id="rId1"/>')
   parts.push('</worksheet>')
   return parts.join('')
 }
 
-function packageParts(sheets: Sheet[]): [string, string][] {
+type Part = [string, string | Uint8Array]
+
+const EMU_PER_PX = 9525
+const SPREADSHEET_DRAWING = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
+const DRAWING_MAIN = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+
+// The drawing part holding a sheet's pictures, each anchored to a cell's corner
+// and sized in pixels — not stretched with the cells under it.
+function drawingXml(images: SheetImage[]): string {
+  const pics = images.map((img, i) => {
+    const cx = Math.round(img.width * EMU_PER_PX)
+    const cy = Math.round(img.height * EMU_PER_PX)
+    return '<xdr:oneCellAnchor>' +
+      `<xdr:from><xdr:col>${img.col}</xdr:col><xdr:colOff>${Math.round((img.dx ?? 0) * EMU_PER_PX)}</xdr:colOff>` +
+      `<xdr:row>${img.row}</xdr:row><xdr:rowOff>${Math.round((img.dy ?? 0) * EMU_PER_PX)}</xdr:rowOff></xdr:from>` +
+      `<xdr:ext cx="${cx}" cy="${cy}"/>` +
+      '<xdr:pic>' +
+      `<xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="${esc(img.name ?? `Picture ${i + 1}`)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+      `<xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+      `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>` +
+      '</xdr:pic><xdr:clientData/></xdr:oneCellAnchor>'
+  }).join('')
+  return HEAD + `<xdr:wsDr xmlns:xdr="${SPREADSHEET_DRAWING}" xmlns:a="${DRAWING_MAIN}" xmlns:r="${REL}">${pics}</xdr:wsDr>`
+}
+
+function packageParts(sheets: Sheet[]): Part[] {
   const sheetEntries = sheets.map((s, i) =>
     `<sheet name="${esc(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')
   const sheetRels = sheets.map((_, i) =>
     `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
   const sheetTypes = sheets.map((_, i) =>
     `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+  const drawingTypes = sheets.map((s, i) => s.images?.length
+    ? `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : '').join('')
+  const kinds = new Set(sheets.flatMap(s => s.images ?? []).map(img => img.type))
+  const imageTypes = (kinds.has('png') ? '<Default Extension="png" ContentType="image/png"/>' : '') +
+    (kinds.has('jpeg') ? '<Default Extension="jpeg" ContentType="image/jpeg"/>' : '')
 
   return [
     ['[Content_Types].xml', HEAD +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' + imageTypes +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-      sheetTypes + '</Types>'],
+      sheetTypes + drawingTypes + '</Types>'],
     ['_rels/.rels', HEAD +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
@@ -256,7 +357,22 @@ function packageParts(sheets: Sheet[]): [string, string][] {
       sheetRels +
       `<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', STYLES],
-    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i === 0)] as [string, string]),
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i === 0, !!s.images?.length)] as Part),
+    ...sheets.flatMap((s, i): Part[] => {
+      if (!s.images?.length) return []
+      return [
+        [`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, HEAD +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          `<Relationship Id="rId1" Type="${REL}/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`],
+        [`xl/drawings/drawing${i + 1}.xml`, drawingXml(s.images)],
+        [`xl/drawings/_rels/drawing${i + 1}.xml.rels`, HEAD +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          s.images.map((img, k) =>
+            `<Relationship Id="rId${k + 1}" Type="${REL}/image" Target="../media/sheet${i + 1}-image${k + 1}.${img.type === 'jpeg' ? 'jpeg' : 'png'}"/>`).join('') +
+          '</Relationships>'],
+        ...s.images.map((img, k): Part => [`xl/media/sheet${i + 1}-image${k + 1}.${img.type === 'jpeg' ? 'jpeg' : 'png'}`, img.bytes]),
+      ]
+    }),
   ]
 }
 
@@ -278,8 +394,10 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xFFFFFFFF) >>> 0
 }
 
-async function deflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
-  const source = new ReadableStream<BufferSource>({ start(c) { c.enqueue(bytes); c.close() } })
+async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
+  // A copy into a plain ArrayBuffer: the stream takes nothing that might be shared memory.
+  const own = new Uint8Array(bytes)
+  const source = new ReadableStream<BufferSource>({ start(c) { c.enqueue(own); c.close() } })
   const reader = source.pipeThrough(new CompressionStream('deflate-raw')).getReader()
   const chunks: Uint8Array[] = []
   for (;;) {
@@ -298,7 +416,7 @@ async function deflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
 const DOS_TIME = 0
 const DOS_DATE = ((2020 - 1980) << 9) | (1 << 5) | 1
 
-async function zip(files: [string, string][]): Promise<Uint8Array> {
+async function zip(files: Part[]): Promise<Uint8Array> {
   const enc = new TextEncoder()
   const locals: Uint8Array[] = []
   const centrals: Uint8Array[] = []
@@ -306,7 +424,7 @@ async function zip(files: [string, string][]): Promise<Uint8Array> {
 
   for (const [name, content] of files) {
     const nameBytes = enc.encode(name)
-    const raw = enc.encode(content)
+    const raw = typeof content === 'string' ? enc.encode(content) : content
     const packed = await deflateRaw(raw)
     const crc = crc32(raw)
 
