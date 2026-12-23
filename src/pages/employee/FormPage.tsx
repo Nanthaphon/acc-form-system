@@ -428,7 +428,7 @@ export default function FormPage() {
             <Ban size={16} className="mt-0.5 shrink-0" />
             <span>
               เอกสารนี้ถูกยกเลิกแล้ว — {voided.reason}
-              {voided.replacedByNumber && <> · ฉบับแก้ไขคือ <span className="font-mono font-medium">{voided.replacedByNumber}</span></>}
+              {voided.replacedByNumber && <> · ฉบับแก้ไขคือ <span className="font-medium tabular-nums">{voided.replacedByNumber}</span></>}
               <span className="block text-xs">โดย {voided.byName || '—'} · {formatDateTime(voided.at)}</span>
             </span>
           </div>
@@ -437,7 +437,7 @@ export default function FormPage() {
           <div className="flex items-start gap-2 rounded-lg border border-clay-200 bg-clay-50 px-4 py-3 text-sm text-clay-800">
             <FilePen size={16} className="mt-0.5 shrink-0" />
             <span>
-              กำลังแก้ไข <span className="font-mono font-medium">{revising.docNumber}</span> เป็นฉบับแก้ไข — กด “บันทึกและพิมพ์” แล้วจะได้เลขที่ <span className="font-mono font-medium">{reviseDocNumber(revising.docNumber)}</span>
+              กำลังแก้ไข <span className="font-medium tabular-nums">{revising.docNumber}</span> เป็นฉบับแก้ไข — กด “บันทึกและพิมพ์” แล้วจะได้เลขที่ <span className="font-medium tabular-nums">{reviseDocNumber(revising.docNumber)}</span>
               และ {revising.docNumber} จะขึ้นว่า “ยกเลิก” (ยังเก็บไว้ดูได้) · ไฟล์แนบเดิมติดมาด้วย
             </span>
           </div>
@@ -469,7 +469,7 @@ export default function FormPage() {
           onClick={() => setShowPreview(p => !p)}
           title={showPreview ? 'กลับไปแก้ไข' : 'ดูตัวอย่างเอกสาร'}
           aria-label={showPreview ? 'กลับไปแก้ไข' : 'ดูตัวอย่างเอกสาร'}
-          className="no-print fixed right-6 top-6 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-clay-600 text-white shadow-[0_8px_22px_rgba(30,78,140,0.45)] ring-4 ring-white/70 transition hover:bg-clay-700 hover:shadow-[0_12px_28px_rgba(30,78,140,0.55)] focus:outline-none focus:ring-clay-600/30"
+          className="no-print fixed right-6 top-6 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-clay-600 text-white shadow-[0_8px_22px_rgba(22,78,123,0.45)] ring-4 ring-white/70 transition hover:bg-clay-700 hover:shadow-[0_12px_28px_rgba(22,78,123,0.55)] focus:outline-none focus:ring-clay-600/30"
         >
           {showPreview ? <Pencil size={20} /> : <Eye size={20} />}
         </button>
