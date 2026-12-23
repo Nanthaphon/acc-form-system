@@ -46,7 +46,7 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
       ref={ref}
       onMouseEnter={hasTip ? show : undefined}
       onMouseLeave={hasTip ? hide : undefined}
-      className={`inline-flex items-center gap-2 whitespace-nowrap text-[13px] leading-5 ${meta.className}${hasTip ? ' cursor-help' : ''}`}
+      className={`inline-flex items-center gap-2 whitespace-nowrap text-sm leading-5 ${meta.className}${hasTip ? ' cursor-help' : ''}`}
     >
       <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
       {statusLabel(sub)}
