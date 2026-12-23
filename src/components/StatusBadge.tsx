@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, Check, Clock3, Undo2, UserRound } from 'lucide-react'
 import { signQueue } from '../data/signOrder'
+import type { LineState } from '../data/signOrder'
 import type { SubmissionSummary } from '../types/schema'
-import { displayStatus, subStatus, statusMeta, statusLabel } from '../data/submissions'
+import { subStatus, statusLabel } from '../data/submissions'
 import { formatDateTime } from '../shared/date'
 
 interface TooltipPos {
@@ -16,11 +17,41 @@ function pendingCountText(count: number): string {
   return `เหลือ ${count} คน`
 }
 
-// Status pill for a document. While waiting for signatures, hovering it lists
-// who still hasn't signed; on a cancelled one, why, and what replaced it.
-export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
+// One step of the line-up: a signed line, the one waited on now, one still to
+// come — and the ends a document can reach besides: put back to the requester,
+// cancelled, or only saved so far (nobody asked yet).
+type Step = LineState | 'returned' | 'void' | 'draft'
+
+const DOT = 'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full'
+
+function Dot({ step }: { step: Step }) {
+  switch (step) {
+    case 'signed': return <span data-step={step} className={`${DOT} bg-olive-600 text-white`}><Check size={11} strokeWidth={3} /></span>
+    case 'now': return <span data-step={step} className={`${DOT} border-2 border-ochre-500 bg-white`}><span className="h-1.5 w-1.5 rounded-full bg-ochre-500" /></span>
+    case 'returned': return <span data-step={step} className={`${DOT} bg-brick-500 text-white`}><Undo2 size={11} strokeWidth={3} /></span>
+    case 'void': return <span data-step={step} className={`${DOT} border-2 border-stone-300 bg-stone-100 text-stone-500`}><Ban size={10} strokeWidth={2.6} /></span>
+    default: return <span data-step={step} className={`${DOT} border-2 border-stone-300 bg-white`} />
+  }
+}
+
+// The steps a document has been through, in signing order. The requester's own
+// signature is the first one; a document nobody else was asked to sign is that
+// single step. After a return only the signed lines are left, so the line that
+// sent it back is the step added at the end.
+function stepsOf(sub: SubmissionSummary, st: ReturnType<typeof subStatus>): Step[] {
+  if (st === 'void') return ['void']
+  const queue = signQueue(sub.signatures).map(x => x.state)
+  if (st === 'returned') return [...queue, 'returned']
+  return queue.length > 0 ? queue : ['draft']
+}
+
+// Status of a document as steps — signed, now, still to come — with one line
+// saying where it stands. While waiting for signatures, hovering it lists who
+// still hasn't signed; on a cancelled one, why, and what replaced it.
+export default function StatusBadge({ sub, note }: { sub: SubmissionSummary; note?: string }) {
   const st = subStatus(sub)
-  const meta = statusMeta(displayStatus(sub))
+  const steps = stepsOf(sub, st)
+  const tone = st === 'returned' ? 'text-brick-700' : st === 'void' ? 'text-stone-500' : 'text-stone-600'
   const ref = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<TooltipPos | null>(null)
 
@@ -46,10 +77,20 @@ export default function StatusBadge({ sub }: { sub: SubmissionSummary }) {
       ref={ref}
       onMouseEnter={hasTip ? show : undefined}
       onMouseLeave={hasTip ? hide : undefined}
-      className={`inline-flex items-center gap-2 whitespace-nowrap text-sm leading-5 ${meta.className}${hasTip ? ' cursor-help' : ''}`}
+      className={`inline-flex flex-col items-start gap-1.5${hasTip ? ' cursor-help' : ''}`}
     >
-      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
-      {statusLabel(sub)}
+      <span aria-hidden className="flex items-center">
+        {steps.map((step, i) => (
+          <span key={i} className="flex items-center">
+            {i > 0 && <span className={`h-0.5 w-3.5 ${steps[i - 1] === 'signed' ? 'bg-olive-600' : 'bg-stone-300'}`} />}
+            <Dot step={step} />
+          </span>
+        ))}
+      </span>
+      <span className={`whitespace-nowrap text-[12px] leading-4 ${tone}`}>
+        <span>{statusLabel(sub)}</span>
+        {note && <span title="จำนวนครั้งที่แก้ไขหลังบันทึก"> · {note}</span>}
+      </span>
       {hasTip && pos && createPortal(
         <div
           style={{

@@ -226,10 +226,7 @@ export default function EmployeeDetailPage() {
                     <td className={`${ui.td} whitespace-nowrap`}>{formatDate(r.createdAt)}</td>
                     <td className={`${ui.td} whitespace-nowrap text-right font-semibold tabular-nums text-stone-900`}>{formatMoney(submissionAmount(r))}</td>
                     <td className={`${ui.td} whitespace-nowrap`}>
-                      <span className="inline-flex items-center gap-2">
-                        <StatusBadge sub={r} />
-                        {editLabel(r, vcounts) && <span className="text-xs text-stone-500" title="จำนวนครั้งที่แก้ไขหลังบันทึก">· {editLabel(r, vcounts)}</span>}
-                      </span>
+                      <StatusBadge sub={r} note={editLabel(r, vcounts) || undefined} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-2">
                       <div className="flex items-center justify-end gap-2">

@@ -44,6 +44,50 @@ function pendingSubmission(): Submission {
   }
 }
 
+const stepsOf = (c: HTMLElement) => [...c.querySelectorAll('[data-step]')].map(e => e.getAttribute('data-step'))
+
+describe('StatusBadge — steps', () => {
+  const line = (blockId: string, status: 'signed' | 'pending', uid: string) => ({ blockId, blockLabel: blockId, assignedUid: uid, assignedName: uid, status })
+
+  it('lays the line-up out as steps: signed, the one waited on, the ones to come', () => {
+    const sub = { ...pendingSubmission(), signatures: [line('requester', 'signed', 'uid-1'), line('head', 'pending', 'uid-2'), line('approver', 'pending', 'uid-3')] }
+    const { container } = render(<StatusBadge sub={sub} />)
+    expect(stepsOf(container)).toEqual(['signed', 'now', 'queued'])
+  })
+
+  it('is one signed step when only the requester signed', () => {
+    const sub = { ...pendingSubmission(), signatures: [line('requester', 'signed', 'uid-1')] }
+    const { container } = render(<StatusBadge sub={sub} />)
+    expect(stepsOf(container)).toEqual(['signed'])
+    expect(screen.getByText('ผู้เบิกเซ็นแล้ว')).toBeInTheDocument()
+  })
+
+  it('is one empty step while nobody has signed', () => {
+    const sub = { ...pendingSubmission(), signatures: [] }
+    const { container } = render(<StatusBadge sub={sub} />)
+    expect(stepsOf(container)).toEqual(['draft'])
+    expect(screen.getByText('บันทึกแล้ว')).toBeInTheDocument()
+  })
+
+  it('shows every step signed when all have, and the edit count beside the words', () => {
+    const sub = { ...pendingSubmission(), signatures: [line('requester', 'signed', 'uid-1'), line('head', 'signed', 'uid-2')] }
+    const { container } = render(<StatusBadge sub={sub} note="แก้ไข 1 ครั้ง" />)
+    expect(stepsOf(container)).toEqual(['signed', 'signed'])
+    expect(screen.getByText('เซ็นครบ')).toBeInTheDocument()
+    expect(screen.getByText(/แก้ไข 1 ครั้ง/)).toBeInTheDocument()
+  })
+
+  it('ends on a returned step after a return, and a single cancelled step when cancelled', () => {
+    const returned = { ...pendingSubmission(), signatures: [line('requester', 'signed', 'uid-1')], returned: { at: 1, byUid: 'uid-2', byName: 'หัวหน้า', blockLabel: 'หัวหน้าแผนก', reason: 'ยอดผิด' } }
+    const a = render(<StatusBadge sub={returned} />)
+    expect(stepsOf(a.container)).toEqual(['signed', 'returned'])
+    a.unmount()
+    const voided = { ...pendingSubmission(), voided: { at: 1, byUid: 'uid-1', byName: 'x', reason: 'ผิด' } }
+    const b = render(<StatusBadge sub={voided} />)
+    expect(stepsOf(b.container)).toEqual(['void'])
+  })
+})
+
 describe('StatusBadge', () => {
   it('shows a readable pending-signature tooltip on hover', () => {
     render(<StatusBadge sub={pendingSubmission()} />)

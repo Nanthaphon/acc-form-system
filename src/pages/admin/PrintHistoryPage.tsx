@@ -169,14 +169,11 @@ export default function PrintHistoryPage() {
       ),
     },
     { key: 'amount', label: 'ยอด (บาท)', thCls: 'text-right', tdCls: 'whitespace-nowrap text-right font-medium tabular-nums text-stone-900', cell: r => formatMoney(submissionAmount(r)) },
-    // How many times it was edited rides beside the status, rather than a column of dashes.
+    // How many times it was edited rides in the status line, rather than a column of dashes.
     {
       key: 'status', label: 'สถานะ', tdCls: 'whitespace-nowrap',
       cell: r => (
-        <span className="inline-flex items-center gap-1.5">
-          <StatusBadge sub={r} />
-          {editLabel(r, vcounts) && <span className="text-xs text-stone-500" title="จำนวนครั้งที่แก้ไขหลังบันทึก">· {editLabel(r, vcounts)}</span>}
-        </span>
+        <StatusBadge sub={r} note={editLabel(r, vcounts) || undefined} />
       ),
     },
     // When it was last printed, and how many times in all.
